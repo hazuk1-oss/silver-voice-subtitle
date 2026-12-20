@@ -2,6 +2,7 @@
 <#
     Build VoiceSubtitle from source with MinGW-w64 (gcc + g++).
     Output: build\out\VoiceSubtitle\  (ready to copy into UE4SS\Mods)
+    overlay.exe and settings.exe are the same static executable under two names.
 #>
 param(
     [string]$GccBin = '',
@@ -30,7 +31,7 @@ New-Item -ItemType Directory -Force -Path $scriptDir | Out-Null
 $src = Join-Path $root 'src'
 $mh = Join-Path $root 'third_party\minhook'
 
-Write-Host '[1/2] Building vsub.dll ...'
+Write-Host '[1/3] Building vsub.dll ...'
 $a1 = @(
     '-O2', '-std=c11', '-shared', '-s',
     '-o', (Join-Path $OutDir 'vsub.dll'),
@@ -44,7 +45,7 @@ $a1 = @(
 & $gcc @a1
 if ($LASTEXITCODE -ne 0) { throw "gcc failed with exit code $LASTEXITCODE" }
 
-Write-Host '[2/2] Building overlay.exe (static runtime) ...'
+Write-Host '[2/3] Building overlay.exe + settings.exe (static runtime) ...'
 $a2 = @(
     '-O2', '-std=c++17', '-municode', '-mwindows', '-static', '-s',
     '-o', (Join-Path $OutDir 'overlay.exe'),
@@ -54,6 +55,9 @@ $a2 = @(
 & $gxx @a2
 if ($LASTEXITCODE -ne 0) { throw "g++ failed with exit code $LASTEXITCODE" }
 
+Copy-Item -LiteralPath (Join-Path $OutDir 'overlay.exe') -Destination (Join-Path $OutDir 'settings.exe') -Force
+
+Write-Host '[3/3] Copying runtime files ...'
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\Scripts\main.lua') -Destination $scriptDir -Force
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\subs.tsv') -Destination $OutDir -Force
 

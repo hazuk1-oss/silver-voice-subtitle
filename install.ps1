@@ -47,8 +47,13 @@ if (Test-Path -LiteralPath $dst) {
 New-Item -ItemType Directory -Force -Path (Join-Path $dst 'Scripts') | Out-Null
 Copy-Item -LiteralPath (Join-Path $src 'vsub.dll') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'overlay.exe') -Destination $dst
+Copy-Item -LiteralPath (Join-Path $src 'settings.exe') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'subs.tsv') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'Scripts\main.lua') -Destination (Join-Path $dst 'Scripts')
+if ($bak -and (Test-Path -LiteralPath (Join-Path $bak 'settings.ini') -PathType Leaf)) {
+    Copy-Item -LiteralPath (Join-Path $bak 'settings.ini') -Destination $dst
+    Write-Host '已保留旧版本的字幕设置 settings.ini。'
+}
 
 # Register the Lua mod in UE4SS's mods.txt.
 $modsTxt = Join-Path $modsDir 'mods.txt'
@@ -74,4 +79,5 @@ if (Test-Path -LiteralPath $modsTxt -PathType Leaf) {
 Write-Host ''
 Write-Host "安装完成: $dst"
 Write-Host '下一步: 启动游戏，在设置里确认语音语言为「日语」。字幕默认出现在屏幕下方、与原生字幕相近的位置。'
+Write-Host '想调整字号、描边、背景暗化或位置，运行 mod 文件夹里的 settings.exe。'
 Write-Host '卸载: 退出游戏后运行 uninstall.ps1。'

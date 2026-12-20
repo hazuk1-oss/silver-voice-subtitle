@@ -5,3 +5,5 @@
 # runtime diagnostics written next to the installed mod
 /mod/VoiceSubtitle/*.txt
 /mod/VoiceSubtitle/*.bak_*
+/mod/VoiceSubtitle/settings.ini
+/mod/VoiceSubtitle/settings.ini.tmp
