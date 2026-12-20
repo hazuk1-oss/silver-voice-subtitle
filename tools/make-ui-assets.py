@@ -6,7 +6,7 @@ source artwork used for the current local build.
 from pathlib import Path
 import sys
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageEnhance
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -33,11 +33,10 @@ def cover(im: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 def make_backdrop(src: Path) -> Image.Image:
     art = cover(Image.open(src).convert("RGB"), BACKDROP_SIZE)
-    # Keep the artwork recognisable through the glass: a gentle blur and a
-    # mild dim only. Legibility comes from the translucent panels/scrims that
-    # the settings window paints over it.
-    soft = art.filter(ImageFilter.GaussianBlur(9))
-    brighter = ImageEnhance.Brightness(soft).enhance(0.88)
+    # Unblurred artwork, only gently brightened and colour-tuned so the light
+    # interface stays legible while every original line of the illustration
+    # remains sharp behind the translucent panel.
+    brighter = ImageEnhance.Brightness(art).enhance(0.90)
     return ImageEnhance.Color(brighter).enhance(1.10)
 
 

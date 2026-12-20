@@ -859,7 +859,7 @@ static void drawSlider(Graphics& g, const UiState& ui, int idx)
     uiText(g, sliderLabel(idx), 15.8f, FontStyleRegular,
            rgba(48, 35, 28, hover ? 255 : 238), kTrackX0, labelY, 240.0f, 26.0f);
     uiText(g, sliderValueText(ui.s, idx), 15.5f, FontStyleBold,
-           rgba(123, 77, 31, hover ? 255 : 238), kTrackX0 + 180.0f, labelY,
+           rgba(102, 61, 24, hover ? 255 : 246), kTrackX0 + 180.0f, labelY,
            kTrackX1 - (kTrackX0 + 180.0f), 26.0f, StringAlignmentFar);
 
     Pen track(rgba(92, 62, 42, 58), 4.0f);
@@ -910,10 +910,10 @@ static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstri
         uiText(g, label, 16.0f, FontStyleBold, rgba(37, 28, 17), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
     } else {
         // Secondary actions are quiet until pointed at.
+        addRoundRect(p, r, 12.0f);
+        SolidBrush fill(hover ? rgba(255, 252, 245, 176) : rgba(255, 249, 240, 94));
+        g.FillPath(&fill, &p);
         if (hover) {
-            addRoundRect(p, r, 12.0f);
-            SolidBrush fill(rgba(255, 252, 245, 132));
-            g.FillPath(&fill, &p);
             Pen hoverRim(rgba(150, 104, 64, 56), 1.0f);
             g.DrawPath(&hoverRim, &p);
         }
@@ -1052,7 +1052,7 @@ static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
            x + 47.0f, y + 18.0f, 72.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
-    static const std::wstring sample = L"主人，今天也要一起出门吗？";
+    static const std::wstring sample = L"真话与谎言，善意与伪饰……如今，我不会再被其所困。";
     int base = 28;
     int px = (base * ui.s.fontScale + 50) / 100;
     if (px < 12) px = 12;
@@ -1117,7 +1117,7 @@ static void drawPreview(Graphics& g, const UiState& ui)
     // Scale and percentages are derived from the monitor maths in
     // computeLayout()/overlayOrigin(): 378px preview height stands in for a
     // 1080p frame, so 100% type is 11px here (31px at 1080p).
-    static const std::wstring sample = L"主人，今天也要一起出门吗？";
+    static const std::wstring sample = L"真话与谎言，善意与伪饰……如今，我不会再被其所困。";
     int base = 11;
     int px = (base * ui.s.fontScale + 50) / 100;
     if (px < 8) px = 8;
@@ -1141,9 +1141,10 @@ static void drawPreview(Graphics& g, const UiState& ui)
 
 static void drawSettings(Graphics& g, const UiState& ui)
 {
-    // Softly blurred character artwork fills the whole window in its original
-    // pastel palette. The interface uses dark espresso ink and light frosted
-    // glass instead of dark scrims, so the artwork stays visible everywhere.
+    // Clear, unblurred character artwork fills the whole window in its
+    // original pastel palette. The interface uses dark espresso ink and light
+    // frosted glass instead of dark scrims, so the artwork stays visible
+    // everywhere.
     Bitmap* backdrop = uiBackdrop();
     if (backdrop && backdrop->GetLastStatus() == Ok) {
         g.DrawImage(backdrop, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
@@ -1173,7 +1174,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
     uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
-    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(76, 56, 45, 238),
+    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
            49.0f, 97.0f, 680.0f, 22.0f);
 
     RectF capsule((REAL)kUIW - 166.0f, 36.0f, 82.0f, 28.0f);
@@ -1202,7 +1203,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     addRoundRect(panel, kControlPanel, 24.0f);
     LinearGradientBrush panelFill(PointF(kControlPanel.X, kControlPanel.Y),
                                   PointF(kControlPanel.X, kControlPanel.Y + kControlPanel.Height),
-                                  rgba(255, 250, 244, 154), rgba(255, 244, 235, 136));
+                                  rgba(255, 250, 244, 190), rgba(255, 244, 235, 174));
     g.FillPath(&panelFill, &panel);
     Pen panelRim(rgba(255, 255, 255, 168), 1.2f);
     g.DrawPath(&panelRim, &panel);
@@ -1210,7 +1211,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     auto section = [&](REAL top, const wchar_t* title) {
         SolidBrush tick(rgba(134, 86, 39, 244));
         g.FillRectangle(&tick, kTrackX0, top + 6.0f, 2.5f, 12.0f);
-        uiText(g, title, 13.2f, FontStyleBold, rgba(118, 73, 32, 248), kTrackX0 + 13.0f, top - 2.0f, 160.0f, 24.0f);
+        uiText(g, title, 13.2f, FontStyleBold, rgba(99, 60, 25, 250), kTrackX0 + 13.0f, top - 2.0f, 160.0f, 24.0f);
         Pen rule(rgba(94, 66, 48, 42), 1.0f);
         g.DrawLine(&rule, kTrackX0 + 104.0f, top + 11.0f, kTrackX1, top + 11.0f);
     };
@@ -1230,12 +1231,12 @@ static void drawSettings(Graphics& g, const UiState& ui)
     if (ui.dirty) {
         SolidBrush dot(rgba(171, 106, 42));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(112, 66, 25, 250),
+        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(98, 57, 21, 252),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     } else {
         SolidBrush dot(rgba(63, 122, 92));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(58, 79, 66, 245),
+        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(39, 54, 45, 250),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     }
 }
