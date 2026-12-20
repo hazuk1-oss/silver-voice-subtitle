@@ -884,8 +884,8 @@ static void drawSettings(Graphics& g, const UiState& ui)
     SolidBrush gold(rgba(230, 195, 117));
     g.FillRectangle(&gold, 36.0f, 25.0f, 4.0f, 30.0f);
     uiText(g, L"SilverVoice 字幕设置", 29.0f, FontStyleBold, rgba(244, 240, 232), 54.0f, 18.0f, 620.0f, 42.0f);
-    uiText(g, L"日语语音的中文字幕  ·  可读性与显示位置", 15.0f, FontStyleRegular, rgba(158, 164, 178), 54.0f, 59.0f, 660.0f, 25.0f);
-    uiText(g, L"v1.1.0", 15.0f, FontStyleBold, rgba(230, 195, 117), 806.0f, 34.0f, 98.0f, 24.0f, StringAlignmentFar);
+    uiText(g, L"日 / 英 / 韩语音的中文字幕  ·  可读性与显示位置", 15.0f, FontStyleRegular, rgba(158, 164, 178), 54.0f, 59.0f, 700.0f, 25.0f);
+    uiText(g, L"v1.3.0", 15.0f, FontStyleBold, rgba(230, 195, 117), 806.0f, 34.0f, 98.0f, 24.0f, StringAlignmentFar);
 
     drawPreview(g, ui);
 
