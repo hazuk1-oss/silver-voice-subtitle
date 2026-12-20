@@ -650,22 +650,28 @@ static int runDump(int argc, wchar_t** argv)
 // Settings window (GDI+ custom-drawn, same static executable)
 // ---------------------------------------------------------------------------
 
-static const int kUIW = 940;
-static const int kUIH = 700;
+static const int kUIW = 1120;
+static const int kUIH = 764;
 static const int kSliderCount = 5;
-static const REAL kTrackX0 = 44.0f;
-static const REAL kTrackX1 = 896.0f;
-static const int kRowsY = 338;
-static const int kRowGap = 54;
-static const int kTrackOffsetY = 38;
-static const int kBtnY = 630;
-static const int kBtnH = 42;
-static const int kBtnCloseX = 468;
-static const int kBtnCloseW = 108;
-static const int kBtnResetX = 588;
-static const int kBtnResetW = 132;
-static const int kBtnSaveX = 732;
-static const int kBtnSaveW = 172;
+// Left: a large live theatre for the subtitle. Right: a quiet instrument panel
+// with two groups of controls. Footer: status and three actions.
+static const RectF kPreviewCard(40.0f, 132.0f, 604.0f, 516.0f);
+static const RectF kControlPanel(672.0f, 132.0f, 408.0f, 516.0f);
+static const REAL kTrackX0 = 700.0f;
+static const REAL kTrackX1 = 1052.0f;
+static const int kSliderLabelY[kSliderCount] = { 188, 258, 328, 452, 522 };
+static const int kSliderTrackY[kSliderCount] = { 230, 300, 370, 494, 564 };
+static const int kBtnY = 676;
+static const int kBtnH = 48;
+static const int kBtnCloseX = 676;
+static const int kBtnCloseW = 72;
+static const int kBtnResetX = 760;
+static const int kBtnResetW = 128;
+static const int kBtnSaveX = 900;
+static const int kBtnSaveW = 180;
+static const REAL kWinCloseCX = 1072.0f;
+static const REAL kWinCloseCY = 50.0f;
+static const REAL kWinCloseR = 18.0f;
 
 struct UiState {
     SubtitleSettings s;
@@ -674,6 +680,8 @@ struct UiState {
     int activeSlider = -1;
     int hoverButton = -1;
     int hoverSlider = -1;
+    bool hoverWinClose = false;
+    bool trackingMouse = false;
     double scale = 1.0;
     std::wstring status;
     bool statusError = false;
@@ -743,10 +751,33 @@ static std::wstring sliderValueText(const SubtitleSettings& s, int idx)
     return buf;
 }
 
-static void uiText(Graphics& g, const std::wstring& s, REAL px, int style, Color col,
-                   REAL x, REAL y, REAL w, REAL h, StringAlignment align = StringAlignmentNear)
+// Display type is a transitional serif where one is installed; body copy stays
+// on the same clean sans used by the subtitle preview.
+static FontFamily* uiSerifFamily()
 {
-    Font font(subtitle_family(), px, style, UnitPixel);
+    static FontFamily* fam = nullptr;
+    if (!fam) {
+        static const wchar_t* families[] = { L"Noto Serif SC", L"SimSun", L"Microsoft YaHei UI", L"Georgia" };
+        for (int i = 0; i < 4; i++) {
+            FontFamily* f = new FontFamily(families[i]);
+            if (f->IsAvailable()) { fam = f; break; }
+            delete f;
+        }
+        if (!fam) fam = new FontFamily(L"Arial");
+    }
+    return fam;
+}
+
+static FontFamily* uiSansFamily()
+{
+    return subtitle_family();
+}
+
+static void uiText(Graphics& g, const std::wstring& s, REAL px, int style, Color col,
+                   REAL x, REAL y, REAL w, REAL h, StringAlignment align = StringAlignmentNear,
+                   FontFamily* fam = nullptr)
+{
+    Font font(fam ? fam : uiSansFamily(), px, style, UnitPixel);
     SolidBrush br(col);
     StringFormat fmt;
     fmt.SetAlignment(align);
@@ -767,97 +798,208 @@ static void drawSlider(Graphics& g, const UiState& ui, int idx)
     sliderSpec(idx, lo, hi, step);
     int v = clampInt(sliderValue(ui.s, idx), lo, hi);
     REAL frac = hi == lo ? 0.0f : (REAL)(v - lo) / (REAL)(hi - lo);
-    int rowY = kRowsY + idx * kRowGap;
     bool hover = ui.hoverSlider == idx || ui.activeSlider == idx;
-
-    uiText(g, sliderLabel(idx), 16.5f, FontStyleRegular, rgba(217, 221, 229),
-           44.0f, (REAL)rowY, 520.0f, 26.0f);
-    uiText(g, sliderValueText(ui.s, idx), 17.0f, FontStyleBold, rgba(236, 204, 128),
-           526.0f, (REAL)rowY, 370.0f, 26.0f, StringAlignmentFar);
-
-    REAL y = (REAL)(rowY + kTrackOffsetY);
+    REAL labelY = (REAL)kSliderLabelY[idx];
+    REAL y = (REAL)kSliderTrackY[idx];
     REAL kx = kTrackX0 + (kTrackX1 - kTrackX0) * frac;
-    Pen track(rgba(62, 67, 80), 7.0f);
+
+    uiText(g, sliderLabel(idx), 15.8f, FontStyleRegular,
+           rgba(235, 227, 212, hover ? 255 : 236), kTrackX0, labelY, 240.0f, 26.0f);
+    uiText(g, sliderValueText(ui.s, idx), 15.5f, FontStyleBold,
+           rgba(239, 208, 150, hover ? 255 : 232), kTrackX0 + 180.0f, labelY,
+           kTrackX1 - (kTrackX0 + 180.0f), 26.0f, StringAlignmentFar);
+
+    Pen track(rgba(255, 247, 232, 30), 4.0f);
     track.SetStartCap(LineCapRound);
     track.SetEndCap(LineCapRound);
     g.DrawLine(&track, PointF(kTrackX0, y), PointF(kTrackX1, y));
     if (frac > 0.0f) {
-        Pen fill(rgba(226, 190, 112), 7.0f);
+        LinearGradientBrush brass(PointF(kTrackX0, y), PointF(kTrackX1, y),
+                                  rgba(166, 134, 82), rgba(244, 215, 158));
+        Pen fill(&brass, 4.0f);
         fill.SetStartCap(LineCapRound);
         fill.SetEndCap(LineCapRound);
         g.DrawLine(&fill, PointF(kTrackX0, y), PointF(kx, y));
     }
-    // Thumb: soft dark halo, warm gold rim and a light centre.
-    SolidBrush halo(rgba(226, 190, 112, hover ? 58 : 34));
-    g.FillEllipse(&halo, kx - 15.0f, y - 15.0f, 30.0f, 30.0f);
-    SolidBrush rim(rgba(240, 211, 144));
-    g.FillEllipse(&rim, kx - 9.5f, y - 9.5f, 19.0f, 19.0f);
-    SolidBrush core(rgba(255, 249, 234));
-    g.FillEllipse(&core, kx - 5.5f, y - 5.5f, 11.0f, 11.0f);
+
+    // Ivory thumb on a hairline brass rim: reads like an inlaid knob rather
+    // than a bright UI dot. The halo only wakes up on hover or drag.
+    if (hover) {
+        SolidBrush halo(rgba(226, 190, 112, 38));
+        g.FillEllipse(&halo, kx - 18.0f, y - 18.0f, 36.0f, 36.0f);
+    }
+    SolidBrush drop(rgba(0, 0, 0, 110));
+    g.FillEllipse(&drop, kx - 8.5f, y - 7.5f, 18.0f, 18.5f);
+    SolidBrush knob(hover ? rgba(255, 250, 238) : rgba(242, 231, 208));
+    g.FillEllipse(&knob, kx - 9.0f, y - 9.0f, 18.0f, 18.0f);
+    Pen rim(rgba(172, 136, 82, 230), 1.25f);
+    g.DrawEllipse(&rim, kx - 9.0f, y - 9.0f, 18.0f, 18.0f);
+    SolidBrush inlay(rgba(155, 120, 72));
+    g.FillEllipse(&inlay, kx - 2.6f, y - 2.6f, 5.2f, 5.2f);
 }
 
 static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstring& label, int kind, bool hover)
 {
     RectF r((REAL)x, (REAL)y, (REAL)w, (REAL)h);
     GraphicsPath p;
-    addRoundRect(p, r, 10.0f);
     if (kind == 1) {
-        SolidBrush fill(hover ? rgba(244, 210, 134) : rgba(230, 195, 117));
+        // One primary action, lit like a small brass plate.
+        addRoundRect(p, RectF(r.X, r.Y + 3.0f, r.Width, r.Height), 14.0f);
+        SolidBrush shadow(rgba(0, 0, 0, 88));
+        g.FillPath(&shadow, &p);
+        addRoundRect(p, r, 14.0f);
+        LinearGradientBrush fill(PointF(0.0f, r.Y), PointF(0.0f, r.Y + r.Height),
+                                 hover ? rgba(249, 223, 169) : rgba(238, 207, 148),
+                                 hover ? rgba(224, 185, 113) : rgba(203, 162, 98));
         g.FillPath(&fill, &p);
-        uiText(g, label, 17.0f, FontStyleBold, rgba(35, 29, 18), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
+        Pen sheen(rgba(255, 246, 222, 92), 1.0f);
+        g.DrawPath(&sheen, &p);
+        uiText(g, label, 16.0f, FontStyleBold, rgba(37, 28, 17), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
     } else {
-        SolidBrush fill(hover ? rgba(49, 53, 64) : rgba(38, 42, 52));
-        g.FillPath(&fill, &p);
-        Pen border(hover ? rgba(92, 99, 116) : rgba(67, 72, 86), 1.2f);
-        g.DrawPath(&border, &p);
-        uiText(g, label, 16.5f, FontStyleRegular, rgba(231, 233, 238), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
+        // Secondary actions are quiet until pointed at.
+        if (hover) {
+            addRoundRect(p, r, 12.0f);
+            SolidBrush fill(rgba(255, 247, 232, 14));
+            g.FillPath(&fill, &p);
+        }
+        uiText(g, label, 15.2f, FontStyleRegular,
+               hover ? rgba(250, 240, 220) : rgba(201, 191, 172, 232),
+               (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
     }
 }
 
 static void drawPreview(Graphics& g, const UiState& ui)
 {
-    RectF card(36.0f, 96.0f, 868.0f, 216.0f);
+    const RectF& card = kPreviewCard;
     GraphicsPath clip;
-    addRoundRect(clip, card, 14.0f);
+    addRoundRect(clip, card, 24.0f);
     GraphicsState saved = g.Save();
     g.SetClip(&clip);
 
-    // Original, procedurally drawn warm scene so the preview stays self-contained
-    // and shows how the subtitle reads over bright and busy in-game backgrounds.
-    LinearGradientBrush sky(PointF(card.X, card.Y), PointF(card.X, card.Y + card.Height),
-                            rgba(112, 137, 158), rgba(225, 194, 148));
+    const REAL x = card.X, y = card.Y;
+    // An original procedural dusk scene, kept abstract on purpose: it is a
+    // contrast test bed for the subtitle, not a fake screenshot.
+    LinearGradientBrush sky(PointF(x, y), PointF(x, y + card.Height),
+                            rgba(19, 31, 43), rgba(94, 61, 58));
     g.FillRectangle(&sky, card);
-    SolidBrush sun(rgba(255, 238, 196, 88));
-    g.FillEllipse(&sun, card.X + 650.0f, card.Y - 24.0f, 190.0f, 190.0f);
-    SolidBrush sunCore(rgba(255, 246, 217, 95));
-    g.FillEllipse(&sunCore, card.X + 705.0f, card.Y + 31.0f, 80.0f, 80.0f);
-    // Distant silhouettes and a sunlit paving plane.
-    SolidBrush farBrush(rgba(83, 72, 78, 120));
-    g.FillRectangle(&farBrush, card.X, card.Y + 88.0f, 172.0f, 128.0f);
-    g.FillRectangle(&farBrush, card.X + 26.0f, card.Y + 60.0f, 72.0f, 156.0f);
-    g.FillRectangle(&farBrush, card.X + 526.0f, card.Y + 104.0f, 150.0f, 112.0f);
-    g.FillRectangle(&farBrush, card.X + 700.0f, card.Y + 78.0f, 168.0f, 138.0f);
-    SolidBrush warm(rgba(150, 111, 85, 105));
-    g.FillRectangle(&warm, card.X, card.Y + 152.0f, card.Width, 64.0f);
-    SolidBrush light(rgba(255, 218, 160, 30));
-    PointF beam[] = { PointF(card.X + 510.0f, card.Y), PointF(card.X + 690.0f, card.Y),
-                      PointF(card.X + 420.0f, card.Y + card.Height), PointF(card.X + 190.0f, card.Y + card.Height) };
-    g.FillPolygon(&light, beam, 4);
-    // A few bright specks and paving seams to imitate a detailed game frame.
-    SolidBrush seam(rgba(255, 231, 191, 24));
-    for (int i = 0; i < 7; i++) g.FillRectangle(&seam, card.X + 48.0f + i * 132.0f, card.Y + 162.0f, 2.0f, 54.0f);
-    Pen lit(rgba(70, 54, 45, 84), 1.2f);
-    g.DrawLine(&lit, card.X + 330.0f, card.Y + 48.0f, card.X + 330.0f, card.Y + 152.0f);
-    g.DrawLine(&lit, card.X + 318.0f, card.Y + 60.0f, card.X + 342.0f, card.Y + 60.0f);
-    SolidBrush lamp(rgba(255, 232, 165, 110));
-    g.FillEllipse(&lamp, card.X + 320.0f, card.Y + 48.0f, 20.0f, 24.0f);
+
+    // Low sun and its atmospheric halo.
+    GraphicsPath haloPath;
+    haloPath.AddEllipse(x + 170.0f, y + 106.0f, 300.0f, 300.0f);
+    PathGradientBrush halo(&haloPath);
+    halo.SetCenterColor(rgba(255, 214, 158, 118));
+    Color haloEdge[] = { rgba(255, 214, 158, 0) };
+    INT haloCount = 1;
+    halo.SetSurroundColors(haloEdge, &haloCount);
+    g.FillPath(&halo, &haloPath);
+    SolidBrush sun(rgba(255, 235, 199, 214));
+    g.FillEllipse(&sun, x + 302.0f, y + 250.0f, 36.0f, 36.0f);
+
+    // Thin veils of cloud.
+    SolidBrush veil(rgba(240, 190, 160, 18));
+    g.FillEllipse(&veil, x - 60.0f, y + 142.0f, 330.0f, 22.0f);
+    g.FillEllipse(&veil, x + 190.0f, y + 174.0f, 250.0f, 18.0f);
+    g.FillEllipse(&veil, x + 400.0f, y + 128.0f, 270.0f, 18.0f);
+    g.FillEllipse(&veil, x + 350.0f, y + 212.0f, 180.0f, 12.0f);
+
+    // Far skyline: roofs, a clock tower and an observatory dome.
+    SolidBrush skyline(rgba(53, 42, 55, 176));
+    g.FillRectangle(&skyline, x - 10.0f, y + 236.0f, 66.0f, 104.0f);
+    PointF roofA[] = { PointF(x - 16.0f, y + 238.0f), PointF(x + 22.0f, y + 197.0f), PointF(x + 58.0f, y + 238.0f) };
+    g.FillPolygon(&skyline, roofA, 3);
+    g.FillRectangle(&skyline, x + 46.0f, y + 274.0f, 50.0f, 66.0f);
+    g.FillRectangle(&skyline, x + 92.0f, y + 232.0f, 76.0f, 108.0f);
+    g.FillRectangle(&skyline, x + 115.0f, y + 178.0f, 30.0f, 56.0f);
+    PointF spire[] = { PointF(x + 109.0f, y + 181.0f), PointF(x + 130.0f, y + 136.0f), PointF(x + 151.0f, y + 181.0f) };
+    g.FillPolygon(&skyline, spire, 3);
+    g.FillEllipse(&skyline, x + 127.0f, y + 129.0f, 6.0f, 6.0f);
+    g.FillRectangle(&skyline, x + 166.0f, y + 260.0f, 52.0f, 80.0f);
+    PointF roofB[] = { PointF(x + 160.0f, y + 262.0f), PointF(x + 191.0f, y + 234.0f), PointF(x + 224.0f, y + 262.0f) };
+    g.FillPolygon(&skyline, roofB, 3);
+    g.FillRectangle(&skyline, x + 430.0f, y + 258.0f, 68.0f, 82.0f);
+    g.FillEllipse(&skyline, x + 434.0f, y + 226.0f, 60.0f, 66.0f);
+    g.FillRectangle(&skyline, x + 460.0f, y + 196.0f, 7.0f, 38.0f);
+    g.FillRectangle(&skyline, x + 498.0f, y + 276.0f, 46.0f, 64.0f);
+    g.FillRectangle(&skyline, x + 536.0f, y + 244.0f, 82.0f, 96.0f);
+    PointF roofC[] = { PointF(x + 530.0f, y + 246.0f), PointF(x + 576.0f, y + 214.0f), PointF(x + 622.0f, y + 246.0f) };
+    g.FillPolygon(&skyline, roofC, 3);
+
+    // A scattering of lit windows gives the silhouette some scale.
+    SolidBrush window(rgba(255, 208, 139, 74));
+    for (int row = 0; row < 3; row++) {
+        for (int col = 0; col < 3; col++) {
+            if (((row * 3 + col * 2) % 4) == 0) continue;
+            g.FillRectangle(&window, x + 101.0f + col * 19.0f, y + 243.0f + row * 18.0f, 4.0f, 7.0f);
+        }
+    }
+    for (int i = 0; i < 5; i++) {
+        g.FillRectangle(&window, x + 178.0f + i * 9.0f, y + 274.0f + (i % 2) * 15.0f, 3.5f, 6.0f);
+    }
+    for (int i = 0; i < 6; i++) {
+        g.FillRectangle(&window, x + 548.0f + (i % 3) * 18.0f, y + 264.0f + (i / 3) * 22.0f, 4.0f, 7.0f);
+    }
+
+    // Street plane with light spilling toward the viewer.
+    LinearGradientBrush street(PointF(x, y + 330.0f), PointF(x, y + card.Height),
+                               rgba(112, 79, 65), rgba(25, 21, 26));
+    g.FillRectangle(&street, RectF(x, y + 330.0f, card.Width, card.Height - 330.0f));
+    SolidBrush spill(rgba(255, 204, 144, 18));
+    g.FillEllipse(&spill, x + 240.0f, y + 342.0f, 390.0f, 150.0f);
+    Pen seam(rgba(255, 219, 172, 16), 1.0f);
+    const REAL vanishX = x + 300.0f, vanishY = y + 331.0f;
+    for (int i = 0; i < 8; i++) {
+        REAL bx = x - 210.0f + i * 142.0f;
+        g.DrawLine(&seam, PointF(vanishX, vanishY), PointF(bx, y + card.Height));
+    }
+    g.DrawLine(&seam, PointF(x, y + 384.0f), PointF(x + card.Width, y + 384.0f));
+    g.DrawLine(&seam, PointF(x, y + 424.0f), PointF(x + card.Width, y + 424.0f));
+
+    // A single iron street lamp, warm against the dusk.
+    GraphicsPath lampPath;
+    lampPath.AddEllipse(x + 312.0f, y + 176.0f, 140.0f, 140.0f);
+    PathGradientBrush lampGlow(&lampPath);
+    lampGlow.SetCenterColor(rgba(255, 213, 143, 92));
+    Color lampEdge[] = { rgba(255, 213, 143, 0) };
+    INT lampCount = 1;
+    lampGlow.SetSurroundColors(lampEdge, &lampCount);
+    g.FillPath(&lampGlow, &lampPath);
+    Pen iron(rgba(25, 20, 27, 215), 3.0f);
+    g.DrawLine(&iron, PointF(x + 382.0f, y + 332.0f), PointF(x + 382.0f, y + 244.0f));
+    g.DrawLine(&iron, PointF(x + 366.0f, y + 334.0f), PointF(x + 382.0f, y + 318.0f));
+    g.DrawLine(&iron, PointF(x + 398.0f, y + 334.0f), PointF(x + 382.0f, y + 318.0f));
+    SolidBrush ironFill(rgba(25, 20, 27, 230));
+    g.FillEllipse(&ironFill, x + 372.0f, y + 226.0f, 20.0f, 22.0f);
+    g.FillRectangle(&ironFill, x + 371.0f, y + 242.0f, 22.0f, 3.0f);
+    SolidBrush flame(rgba(255, 231, 168, 205));
+    g.FillEllipse(&flame, x + 378.0f, y + 231.0f, 8.0f, 11.0f);
+
+    // Vignette and a soft sheen keep the eye inside the frame.
+    LinearGradientBrush lowerFade(PointF(x, y + 300.0f), PointF(x, y + card.Height),
+                                  rgba(8, 8, 12, 0), rgba(8, 8, 12, 108));
+    g.FillRectangle(&lowerFade, RectF(x, y + 300.0f, card.Width, card.Height - 300.0f));
+    LinearGradientBrush upperFade(PointF(x, y), PointF(x, y + 86.0f),
+                                  rgba(6, 10, 16, 76), rgba(6, 10, 16, 0));
+    g.FillRectangle(&upperFade, RectF(x, y, card.Width, 86.0f));
+
+    // Small live-preview badge.
+    RectF badge(x + 20.0f, y + 18.0f, 98.0f, 30.0f);
+    GraphicsPath badgePath;
+    addRoundRect(badgePath, badge, 15.0f);
+    SolidBrush badgeFill(rgba(15, 14, 17, 136));
+    g.FillPath(&badgeFill, &badgePath);
+    Pen badgeLine(rgba(255, 236, 198, 36), 1.0f);
+    g.DrawPath(&badgeLine, &badgePath);
+    SolidBrush liveDot(rgba(233, 198, 133));
+    g.FillEllipse(&liveDot, x + 35.0f, y + 30.0f, 6.0f, 6.0f);
+    uiText(g, L"实时预览", 12.8f, FontStyleRegular, rgba(246, 235, 215, 222),
+           x + 47.0f, y + 18.0f, 62.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
     static const std::wstring sample = L"主人，今天也要一起出门吗？";
-    int base = 31;
+    int base = 28;
     int px = (base * ui.s.fontScale + 50) / 100;
     if (px < 12) px = 12;
-    int maxW = (int)(card.Width * 0.82f);
+    int maxW = (int)(card.Width * 0.92f);
     Box* box = renderBox(sample, px, maxW, ui.s.outline, ui.s.backing);
     REAL anchorX = card.X + card.Width * ui.s.posX / 100.0f;
     REAL bx = anchorX - box->w * 0.5f;
@@ -871,23 +1013,77 @@ static void drawPreview(Graphics& g, const UiState& ui)
     delete box;
 
     g.Restore(saved);
-    Pen outline(rgba(82, 85, 99, 185), 1.2f);
+    Pen outline(rgba(236, 211, 165, 48), 1.0f);
     g.DrawPath(&outline, &clip);
 }
 
 static void drawSettings(Graphics& g, const UiState& ui)
 {
-    g.Clear(rgba(22, 24, 30));
-    // Subtle header glow.
-    LinearGradientBrush glow(PointF(0, 0), PointF(0, 104), rgba(38, 38, 43), rgba(22, 24, 30));
-    g.FillRectangle(&glow, 0.0f, 0.0f, (REAL)kUIW, 104.0f);
-    SolidBrush gold(rgba(230, 195, 117));
-    g.FillRectangle(&gold, 36.0f, 25.0f, 4.0f, 30.0f);
-    uiText(g, L"SilverVoice 字幕设置", 29.0f, FontStyleBold, rgba(244, 240, 232), 54.0f, 18.0f, 620.0f, 42.0f);
-    uiText(g, L"日 / 英 / 韩语音的中文字幕  ·  可读性与显示位置", 15.0f, FontStyleRegular, rgba(158, 164, 178), 54.0f, 59.0f, 700.0f, 25.0f);
-    uiText(g, L"v1.3.0", 15.0f, FontStyleBold, rgba(230, 195, 117), 806.0f, 34.0f, 98.0f, 24.0f, StringAlignmentFar);
+    // Deep espresso, warm light from the upper left, no flat grey chrome.
+    LinearGradientBrush base(PointF(0.0f, 0.0f), PointF((REAL)kUIW, (REAL)kUIH),
+                             rgba(31, 27, 23), rgba(14, 13, 12));
+    g.FillRectangle(&base, 0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH);
+    GraphicsPath aura;
+    aura.AddEllipse(-220.0f, -230.0f, 900.0f, 520.0f);
+    PathGradientBrush ambient(&aura);
+    ambient.SetCenterColor(rgba(190, 139, 83, 30));
+    Color auraEdge[] = { rgba(190, 139, 83, 0) };
+    INT auraCount = 1;
+    ambient.SetSurroundColors(auraEdge, &auraCount);
+    g.FillPath(&ambient, &aura);
+
+    // Header: small spaced wordmark, editorial title, quiet version capsule.
+    PointF diamond[] = { PointF(50.0f, 25.0f), PointF(56.0f, 31.0f), PointF(50.0f, 37.0f), PointF(44.0f, 31.0f) };
+    SolidBrush brassMark(rgba(211, 176, 113));
+    g.FillPolygon(&brassMark, diamond, 4);
+    uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(207, 173, 113, 232),
+           65.0f, 21.0f, 420.0f, 20.0f);
+    uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(247, 240, 226), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
+    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(174, 163, 145),
+           49.0f, 97.0f, 680.0f, 22.0f);
+
+    RectF capsule(934.0f, 36.0f, 82.0f, 28.0f);
+    GraphicsPath capsulePath;
+    addRoundRect(capsulePath, capsule, 14.0f);
+    SolidBrush capsuleFill(rgba(255, 244, 222, 9));
+    g.FillPath(&capsuleFill, &capsulePath);
+    Pen capsuleLine(rgba(222, 185, 123, 66), 1.0f);
+    g.DrawPath(&capsuleLine, &capsulePath);
+    uiText(g, L"v1.4.0", 13.0f, FontStyleBold, rgba(230, 197, 137), 934.0f, 36.0f, 82.0f, 28.0f, StringAlignmentCenter);
+
+    if (ui.hoverWinClose) {
+        SolidBrush closeHover(rgba(255, 244, 226, 20));
+        g.FillEllipse(&closeHover, kWinCloseCX - 18.0f, kWinCloseCY - 18.0f, 36.0f, 36.0f);
+    }
+    Pen closePen(rgba(242, 230, 209, ui.hoverWinClose ? 248 : 182), 1.55f);
+    g.DrawLine(&closePen, kWinCloseCX - 4.5f, kWinCloseCY - 4.5f, kWinCloseCX + 4.5f, kWinCloseCY + 4.5f);
+    g.DrawLine(&closePen, kWinCloseCX + 4.5f, kWinCloseCY - 4.5f, kWinCloseCX - 4.5f, kWinCloseCY + 4.5f);
+    Pen headerRule(rgba(236, 210, 164, 26), 1.0f);
+    g.DrawLine(&headerRule, 48.0f, 121.0f, 1072.0f, 121.0f);
 
     drawPreview(g, ui);
+
+    // Control panel: two breathing groups, no stacked boxes per row.
+    GraphicsPath panel;
+    addRoundRect(panel, kControlPanel, 24.0f);
+    LinearGradientBrush panelFill(PointF(kControlPanel.X, kControlPanel.Y),
+                                  PointF(kControlPanel.X, kControlPanel.Y + kControlPanel.Height),
+                                  rgba(35, 30, 25), rgba(24, 21, 18));
+    g.FillPath(&panelFill, &panel);
+    Pen panelRim(rgba(255, 244, 224, 16), 1.0f);
+    g.DrawPath(&panelRim, &panel);
+
+    auto section = [&](REAL top, const wchar_t* title) {
+        SolidBrush tick(rgba(213, 178, 114, 228));
+        g.FillRectangle(&tick, kTrackX0, top + 6.0f, 2.5f, 12.0f);
+        uiText(g, title, 13.2f, FontStyleBold, rgba(214, 184, 132, 238), kTrackX0 + 13.0f, top - 2.0f, 160.0f, 24.0f);
+        Pen rule(rgba(255, 245, 226, 15), 1.0f);
+        g.DrawLine(&rule, kTrackX0 + 104.0f, top + 11.0f, kTrackX1, top + 11.0f);
+    };
+    section(158.0f, L"文字样式");
+    Pen divider(rgba(255, 245, 226, 15), 1.0f);
+    g.DrawLine(&divider, kTrackX0, 404.0f, kTrackX1, 404.0f);
+    section(422.0f, L"显示位置");
 
     for (int i = 0; i < kSliderCount; i++) drawSlider(g, ui, i);
 
@@ -895,10 +1091,18 @@ static void drawSettings(Graphics& g, const UiState& ui)
     drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, L"恢复默认", 0, ui.hoverButton == 1);
     drawButton(g, kBtnSaveX, kBtnY, kBtnSaveW, kBtnH, L"保存并应用", 1, ui.hoverButton == 2);
 
+    // Status is a single quiet lamp plus one line of copy.
+    const REAL dotY = kBtnY + kBtnH * 0.5f;
     if (ui.dirty) {
-        uiText(g, L"预览已更改，保存后游戏内字幕立即更新", 14.5f, FontStyleRegular, rgba(230, 195, 117), 44.0f, kBtnY + 5.0f, 410.0f, kBtnH - 10.0f);
+        SolidBrush dot(rgba(231, 193, 124));
+        g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
+        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(224, 192, 133, 232),
+               68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     } else {
-        uiText(g, L"已保存，游戏内字幕会实时更新", 14.5f, FontStyleRegular, rgba(143, 169, 154), 44.0f, kBtnY + 5.0f, 410.0f, kBtnH - 10.0f);
+        SolidBrush dot(rgba(140, 173, 151));
+        g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
+        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(155, 172, 158, 220),
+               68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     }
 }
 
@@ -929,10 +1133,16 @@ static bool hitButton(const UiState& ui, REAL x, REAL y, int& which)
 static int hitSlider(REAL x, REAL y)
 {
     for (int i = 0; i < kSliderCount; i++) {
-        REAL rowY = (REAL)(kRowsY + i * kRowGap + kTrackOffsetY);
+        REAL rowY = (REAL)kSliderTrackY[i];
         if (x >= kTrackX0 - 18.0f && x <= kTrackX1 + 18.0f && y >= rowY - 18.0f && y <= rowY + 18.0f) return i;
     }
     return -1;
+}
+
+static bool hitWinClose(REAL x, REAL y)
+{
+    REAL dx = x - kWinCloseCX, dy = y - kWinCloseCY;
+    return dx * dx + dy * dy <= 25.0f * 25.0f;
 }
 
 static POINT logicalMouse(HWND hwnd, LPARAM l)
@@ -969,9 +1179,11 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
     int hb = -1;
     hitButton(ui, x, y, hb);
     int hs = hitSlider(x, y);
-    if (hb != ui.hoverButton || hs != ui.hoverSlider) {
+    bool hc = hitWinClose(x, y);
+    if (hb != ui.hoverButton || hs != ui.hoverSlider || hc != ui.hoverWinClose) {
         ui.hoverButton = hb;
         ui.hoverSlider = hs;
+        ui.hoverWinClose = hc;
         InvalidateRect(hwnd, NULL, FALSE);
     }
 }
@@ -982,6 +1194,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     switch (msg) {
         case WM_ERASEBKGND:
             return 1;
+        case WM_NCHITTEST: {
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(hwnd, &p);
+            REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
+            if (y >= 0.0f && y <= 114.0f && !hitWinClose(x, y)) return HTCAPTION;
+            return HTCLIENT;
+        }
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC hdc = BeginPaint(hwnd, &ps);
@@ -1009,6 +1229,10 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_LBUTTONDOWN: {
             POINT p = logicalMouse(hwnd, l);
+            if (hitWinClose((REAL)p.x, (REAL)p.y)) {
+                SendMessageW(hwnd, WM_CLOSE, 0, 0);
+                return 0;
+            }
             int btn = -1;
             if (hitButton(ui, (REAL)p.x, (REAL)p.y, btn)) {
                 if (btn == 0) { SendMessageW(hwnd, WM_CLOSE, 0, 0); }
@@ -1032,6 +1256,11 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSEMOVE: {
             POINT p = logicalMouse(hwnd, l);
+            if (!ui.trackingMouse) {
+                TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&tme);
+                ui.trackingMouse = true;
+            }
             if (ui.activeSlider >= 0) {
                 dragSliderTo(ui, (REAL)p.x);
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -1040,6 +1269,15 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             }
             return 0;
         }
+        case WM_MOUSELEAVE:
+            ui.trackingMouse = false;
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverWinClose) {
+                ui.hoverButton = -1;
+                ui.hoverSlider = -1;
+                ui.hoverWinClose = false;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            return 0;
         case WM_LBUTTONUP:
             if (ui.activeSlider >= 0) {
                 ui.activeSlider = -1;
@@ -1057,7 +1295,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 ScreenToClient(hwnd, &p);
                 REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
                 int b;
-                if (hitSlider(x, y) >= 0 || hitButton(ui, x, y, b)) {
+                if (hitSlider(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
                     SetCursor(LoadCursorW(NULL, IDC_HAND));
                     return TRUE;
                 }
@@ -1118,6 +1356,7 @@ static int runSettings(HINSTANCE hInst)
     if (ui.scale > 2.5) ui.scale = 2.5;
 
     WNDCLASSEXW wc = { sizeof(wc) };
+    wc.style = CS_DROPSHADOW;
     wc.lpfnWndProc = settingsProc;
     wc.hInstance = hInst;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
@@ -1126,14 +1365,17 @@ static int runSettings(HINSTANCE hInst)
     wc.hIcon = LoadIconW(NULL, IDI_APPLICATION);
     RegisterClassExW(&wc);
 
-    RECT wr = { 0, 0, (LONG)llround(kUIW * ui.scale), (LONG)llround(kUIH * ui.scale) };
-    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    AdjustWindowRectEx(&wr, style, FALSE, 0);
-    int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+    int ww = (int)llround(kUIW * ui.scale), wh = (int)llround(kUIH * ui.scale);
+    DWORD style = WS_POPUP;
     int wx = wa.left + ((wa.right - wa.left) - ww) / 2;
     int wy = wa.top + ((wa.bottom - wa.top) - wh) / 2;
-    HWND hwnd = CreateWindowExW(0, kSettingsClass, L"SilverVoice 字幕设置", style, wx, wy, ww, wh, NULL, NULL, hInst, NULL);
+    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, kSettingsClass, L"SilverVoice 字幕设置", style, wx, wy, ww, wh, NULL, NULL, hInst, NULL);
     if (!hwnd) return 1;
+    int radius = (int)llround(22.0 * ui.scale);
+    HRGN region = CreateRoundRectRgn(0, 0, ww + 1, wh + 1, radius * 2, radius * 2);
+    if (region) {
+        if (!SetWindowRgn(hwnd, region, TRUE)) DeleteObject(region);
+    }
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
 
