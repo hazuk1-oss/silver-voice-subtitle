@@ -33,11 +33,12 @@ def cover(im: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 def make_backdrop(src: Path) -> Image.Image:
     art = cover(Image.open(src).convert("RGB"), BACKDROP_SIZE)
-    soft = art.filter(ImageFilter.GaussianBlur(24))
-    # Frosted, warm and dim enough for the ivory typography to stay readable.
-    tint = Image.new("RGB", BACKDROP_SIZE, (17, 14, 12))
-    dimmed = Image.blend(soft, tint, 0.67)
-    return ImageEnhance.Color(dimmed).enhance(1.10)
+    # Keep the artwork recognisable through the glass: a gentle blur and a
+    # mild dim only. Legibility comes from the translucent panels/scrims that
+    # the settings window paints over it.
+    soft = art.filter(ImageFilter.GaussianBlur(9))
+    brighter = ImageEnhance.Brightness(soft).enhance(0.88)
+    return ImageEnhance.Color(brighter).enhance(1.10)
 
 
 def make_preview(src: Path) -> Image.Image:
@@ -51,7 +52,7 @@ def main() -> None:
         r"C:\Users\Hazuk1\Downloads\恶势力专武满级图.png"
     )
     preview_src = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(
-        r"D:\DSH\SilverVoice\diag\live_new_style.png"
+        r"C:\Users\Hazuk1\Downloads\实时预览字幕位置参考图.png"
     )
     ASSETS.mkdir(parents=True, exist_ok=True)
     make_backdrop(backdrop_src).save(ASSETS / "ui_background.jpg", quality=89, optimize=True)

@@ -857,18 +857,18 @@ static void drawSlider(Graphics& g, const UiState& ui, int idx)
     REAL kx = kTrackX0 + (kTrackX1 - kTrackX0) * frac;
 
     uiText(g, sliderLabel(idx), 15.8f, FontStyleRegular,
-           rgba(235, 227, 212, hover ? 255 : 236), kTrackX0, labelY, 240.0f, 26.0f);
+           rgba(48, 35, 28, hover ? 255 : 238), kTrackX0, labelY, 240.0f, 26.0f);
     uiText(g, sliderValueText(ui.s, idx), 15.5f, FontStyleBold,
-           rgba(239, 208, 150, hover ? 255 : 232), kTrackX0 + 180.0f, labelY,
+           rgba(123, 77, 31, hover ? 255 : 238), kTrackX0 + 180.0f, labelY,
            kTrackX1 - (kTrackX0 + 180.0f), 26.0f, StringAlignmentFar);
 
-    Pen track(rgba(255, 247, 232, 30), 4.0f);
+    Pen track(rgba(92, 62, 42, 58), 4.0f);
     track.SetStartCap(LineCapRound);
     track.SetEndCap(LineCapRound);
     g.DrawLine(&track, PointF(kTrackX0, y), PointF(kTrackX1, y));
     if (frac > 0.0f) {
         LinearGradientBrush brass(PointF(kTrackX0, y), PointF(kTrackX1, y),
-                                  rgba(166, 134, 82), rgba(244, 215, 158));
+                                  rgba(146, 85, 37), rgba(202, 137, 61));
         Pen fill(&brass, 4.0f);
         fill.SetStartCap(LineCapRound);
         fill.SetEndCap(LineCapRound);
@@ -878,16 +878,16 @@ static void drawSlider(Graphics& g, const UiState& ui, int idx)
     // Ivory thumb on a hairline brass rim: reads like an inlaid knob rather
     // than a bright UI dot. The halo only wakes up on hover or drag.
     if (hover) {
-        SolidBrush halo(rgba(226, 190, 112, 38));
+        SolidBrush halo(rgba(205, 137, 55, 58));
         g.FillEllipse(&halo, kx - 18.0f, y - 18.0f, 36.0f, 36.0f);
     }
-    SolidBrush drop(rgba(0, 0, 0, 110));
+    SolidBrush drop(rgba(74, 40, 18, 78));
     g.FillEllipse(&drop, kx - 8.5f, y - 7.5f, 18.0f, 18.5f);
-    SolidBrush knob(hover ? rgba(255, 250, 238) : rgba(242, 231, 208));
+    SolidBrush knob(hover ? rgba(255, 252, 243) : rgba(255, 247, 229));
     g.FillEllipse(&knob, kx - 9.0f, y - 9.0f, 18.0f, 18.0f);
-    Pen rim(rgba(172, 136, 82, 230), 1.25f);
+    Pen rim(rgba(145, 91, 40, 240), 1.4f);
     g.DrawEllipse(&rim, kx - 9.0f, y - 9.0f, 18.0f, 18.0f);
-    SolidBrush inlay(rgba(155, 120, 72));
+    SolidBrush inlay(rgba(156, 93, 38));
     g.FillEllipse(&inlay, kx - 2.6f, y - 2.6f, 5.2f, 5.2f);
 }
 
@@ -898,25 +898,27 @@ static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstri
     if (kind == 1) {
         // One primary action, lit like a small brass plate.
         addRoundRect(p, RectF(r.X, r.Y + 3.0f, r.Width, r.Height), 14.0f);
-        SolidBrush shadow(rgba(0, 0, 0, 88));
+        SolidBrush shadow(rgba(82, 48, 22, 66));
         g.FillPath(&shadow, &p);
         addRoundRect(p, r, 14.0f);
         LinearGradientBrush fill(PointF(0.0f, r.Y), PointF(0.0f, r.Y + r.Height),
-                                 hover ? rgba(249, 223, 169) : rgba(238, 207, 148),
-                                 hover ? rgba(224, 185, 113) : rgba(203, 162, 98));
+                                 hover ? rgba(250, 219, 151) : rgba(241, 199, 119),
+                                 hover ? rgba(228, 180, 97) : rgba(208, 152, 76));
         g.FillPath(&fill, &p);
-        Pen sheen(rgba(255, 246, 222, 92), 1.0f);
+        Pen sheen(rgba(255, 250, 235, 150), 1.0f);
         g.DrawPath(&sheen, &p);
         uiText(g, label, 16.0f, FontStyleBold, rgba(37, 28, 17), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
     } else {
         // Secondary actions are quiet until pointed at.
         if (hover) {
             addRoundRect(p, r, 12.0f);
-            SolidBrush fill(rgba(255, 247, 232, 14));
+            SolidBrush fill(rgba(255, 252, 245, 132));
             g.FillPath(&fill, &p);
+            Pen hoverRim(rgba(150, 104, 64, 56), 1.0f);
+            g.DrawPath(&hoverRim, &p);
         }
         uiText(g, label, 15.2f, FontStyleRegular,
-               hover ? rgba(250, 240, 220) : rgba(201, 191, 172, 232),
+               hover ? rgba(43, 30, 23, 255) : rgba(70, 53, 43, 232),
                (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
     }
 }
@@ -1036,8 +1038,8 @@ static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
                                   rgba(6, 10, 16, 76), rgba(6, 10, 16, 0));
     g.FillRectangle(&upperFade, RectF(x, y, card.Width, 86.0f));
 
-    // Small live-preview badge.
-    RectF badge(x + 20.0f, y + 18.0f, 98.0f, 30.0f);
+    // Small subtitle-preview badge.
+    RectF badge(x + 20.0f, y + 18.0f, 104.0f, 30.0f);
     GraphicsPath badgePath;
     addRoundRect(badgePath, badge, 15.0f);
     SolidBrush badgeFill(rgba(15, 14, 17, 136));
@@ -1046,8 +1048,8 @@ static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
     g.DrawPath(&badgeLine, &badgePath);
     SolidBrush liveDot(rgba(233, 198, 133));
     g.FillEllipse(&liveDot, x + 35.0f, y + 30.0f, 6.0f, 6.0f);
-    uiText(g, L"实时预览", 12.8f, FontStyleRegular, rgba(246, 235, 215, 222),
-           x + 47.0f, y + 18.0f, 62.0f, 30.0f);
+    uiText(g, L"字幕预览", 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
+           x + 47.0f, y + 18.0f, 72.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
     static const std::wstring sample = L"主人，今天也要一起出门吗？";
@@ -1068,7 +1070,7 @@ static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
     delete box;
 
     g.Restore(saved);
-    Pen outline(rgba(236, 211, 165, 48), 1.0f);
+    Pen outline(rgba(255, 246, 228, 150), 1.0f);
     g.DrawPath(&outline, &clip);
 }
 
@@ -1094,22 +1096,22 @@ static void drawPreview(Graphics& g, const UiState& ui)
     LinearGradientBrush upperFade(PointF(card.X, card.Y), PointF(card.X, card.Y + 72.0f),
                                   rgba(6, 9, 14, 62), rgba(6, 9, 14, 0));
     g.FillRectangle(&upperFade, RectF(card.X, card.Y, card.Width, 72.0f));
-    LinearGradientBrush lowerFade(PointF(card.X, card.Y + card.Height - 46.0f), PointF(card.X, card.Y + card.Height),
-                                  rgba(6, 8, 12, 0), rgba(6, 8, 12, 40));
-    g.FillRectangle(&lowerFade, RectF(card.X, card.Y + card.Height - 46.0f, card.Width, 46.0f));
+    LinearGradientBrush lowerFade(PointF(card.X, card.Y + card.Height - 116.0f), PointF(card.X, card.Y + card.Height),
+                                  rgba(6, 8, 12, 0), rgba(6, 8, 12, 138));
+    g.FillRectangle(&lowerFade, RectF(card.X, card.Y + card.Height - 116.0f, card.Width, 116.0f));
 
-    // Live-preview badge, kept clear of the game's minimap in the upper left.
-    RectF badge(card.X + card.Width - 172.0f, card.Y + 16.0f, 152.0f, 30.0f);
+    // Small caption, kept clear of the HUD in the upper left.
+    RectF badge(card.X + card.Width - 120.0f, card.Y + 16.0f, 104.0f, 30.0f);
     GraphicsPath badgePath;
     addRoundRect(badgePath, badge, 15.0f);
-    SolidBrush badgeFill(rgba(14, 13, 16, 156));
+    SolidBrush badgeFill(rgba(14, 13, 16, 192));
     g.FillPath(&badgeFill, &badgePath);
     Pen badgeLine(rgba(255, 236, 198, 44), 1.0f);
     g.DrawPath(&badgeLine, &badgePath);
     SolidBrush liveDot(rgba(233, 198, 133));
     g.FillEllipse(&liveDot, badge.X + 14.0f, badge.Y + 12.0f, 6.0f, 6.0f);
-    uiText(g, L"实时预览 · 实机画面", 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
-           badge.X + 27.0f, badge.Y, 120.0f, 30.0f);
+    uiText(g, L"字幕预览", 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
+           badge.X + 27.0f, badge.Y, 72.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
     // Scale and percentages are derived from the monitor maths in
@@ -1139,27 +1141,26 @@ static void drawPreview(Graphics& g, const UiState& ui)
 
 static void drawSettings(Graphics& g, const UiState& ui)
 {
-    // Frosted character artwork fills the whole window. Espresso scrims at
-    // the top and bottom preserve the same calm contrast for header/footer.
+    // Softly blurred character artwork fills the whole window in its original
+    // pastel palette. The interface uses dark espresso ink and light frosted
+    // glass instead of dark scrims, so the artwork stays visible everywhere.
     Bitmap* backdrop = uiBackdrop();
     if (backdrop && backdrop->GetLastStatus() == Ok) {
         g.DrawImage(backdrop, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
-        LinearGradientBrush topScrim(PointF(0.0f, 0.0f), PointF(0.0f, 158.0f),
-                                     rgba(13, 11, 10, 184), rgba(13, 11, 10, 0));
-        g.FillRectangle(&topScrim, RectF(0.0f, 0.0f, (REAL)kUIW, 158.0f));
-        LinearGradientBrush footScrim(PointF(0.0f, (REAL)kUIH - 122.0f), PointF(0.0f, (REAL)kUIH),
-                                      rgba(12, 11, 10, 0), rgba(12, 11, 10, 196));
-        g.FillRectangle(&footScrim, RectF(0.0f, (REAL)kUIH - 122.0f, (REAL)kUIW, 122.0f));
+        // A whisper of warm cream over the art keeps fine type calm without
+        // hiding the illustration's colour and shapes.
+        SolidBrush veil(rgba(255, 247, 240, 26));
+        g.FillRectangle(&veil, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
     } else {
-        // Deep espresso fallback for builds without embedded artwork.
+        // Warm porcelain fallback for builds without embedded artwork.
         LinearGradientBrush base(PointF(0.0f, 0.0f), PointF((REAL)kUIW, (REAL)kUIH),
-                                 rgba(31, 27, 23), rgba(14, 13, 12));
+                                 rgba(246, 235, 222), rgba(224, 208, 190));
         g.FillRectangle(&base, 0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH);
         GraphicsPath aura;
         aura.AddEllipse(-220.0f, -230.0f, 900.0f, 520.0f);
         PathGradientBrush ambient(&aura);
-        ambient.SetCenterColor(rgba(190, 139, 83, 30));
-        Color auraEdge[] = { rgba(190, 139, 83, 0) };
+        ambient.SetCenterColor(rgba(226, 164, 110, 36));
+        Color auraEdge[] = { rgba(226, 164, 110, 0) };
         INT auraCount = 1;
         ambient.SetSurroundColors(auraEdge, &auraCount);
         g.FillPath(&ambient, &aura);
@@ -1167,31 +1168,31 @@ static void drawSettings(Graphics& g, const UiState& ui)
 
     // Header: small spaced wordmark, editorial title, quiet version capsule.
     PointF diamond[] = { PointF(50.0f, 25.0f), PointF(56.0f, 31.0f), PointF(50.0f, 37.0f), PointF(44.0f, 31.0f) };
-    SolidBrush brassMark(rgba(211, 176, 113));
+    SolidBrush brassMark(rgba(112, 73, 36));
     g.FillPolygon(&brassMark, diamond, 4);
-    uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(207, 173, 113, 232),
+    uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
-    uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(247, 240, 226), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
-    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(174, 163, 145),
+    uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
+    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(76, 56, 45, 238),
            49.0f, 97.0f, 680.0f, 22.0f);
 
     RectF capsule((REAL)kUIW - 166.0f, 36.0f, 82.0f, 28.0f);
     GraphicsPath capsulePath;
     addRoundRect(capsulePath, capsule, 14.0f);
-    SolidBrush capsuleFill(rgba(255, 244, 222, 9));
+    SolidBrush capsuleFill(rgba(255, 251, 244, 112));
     g.FillPath(&capsuleFill, &capsulePath);
-    Pen capsuleLine(rgba(222, 185, 123, 66), 1.0f);
+    Pen capsuleLine(rgba(116, 77, 42, 118), 1.0f);
     g.DrawPath(&capsuleLine, &capsulePath);
-    uiText(g, kUiVersion, 13.0f, FontStyleBold, rgba(230, 197, 137), capsule.X, capsule.Y, capsule.Width, capsule.Height, StringAlignmentCenter);
+    uiText(g, kUiVersion, 13.0f, FontStyleBold, rgba(101, 65, 32, 250), capsule.X, capsule.Y, capsule.Width, capsule.Height, StringAlignmentCenter);
 
     if (ui.hoverWinClose) {
-        SolidBrush closeHover(rgba(255, 244, 226, 20));
+        SolidBrush closeHover(rgba(255, 252, 246, 128));
         g.FillEllipse(&closeHover, kWinCloseCX - 18.0f, kWinCloseCY - 18.0f, 36.0f, 36.0f);
     }
-    Pen closePen(rgba(242, 230, 209, ui.hoverWinClose ? 248 : 182), 1.55f);
+    Pen closePen(rgba(52, 36, 28, ui.hoverWinClose ? 250 : 198), 1.55f);
     g.DrawLine(&closePen, kWinCloseCX - 4.5f, kWinCloseCY - 4.5f, kWinCloseCX + 4.5f, kWinCloseCY + 4.5f);
     g.DrawLine(&closePen, kWinCloseCX + 4.5f, kWinCloseCY - 4.5f, kWinCloseCX - 4.5f, kWinCloseCY + 4.5f);
-    Pen headerRule(rgba(236, 210, 164, 26), 1.0f);
+    Pen headerRule(rgba(89, 62, 45, 58), 1.0f);
     g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
 
     drawPreview(g, ui);
@@ -1201,20 +1202,20 @@ static void drawSettings(Graphics& g, const UiState& ui)
     addRoundRect(panel, kControlPanel, 24.0f);
     LinearGradientBrush panelFill(PointF(kControlPanel.X, kControlPanel.Y),
                                   PointF(kControlPanel.X, kControlPanel.Y + kControlPanel.Height),
-                                  rgba(32, 27, 23, 240), rgba(21, 19, 17, 230));
+                                  rgba(255, 250, 244, 154), rgba(255, 244, 235, 136));
     g.FillPath(&panelFill, &panel);
-    Pen panelRim(rgba(255, 244, 224, 16), 1.0f);
+    Pen panelRim(rgba(255, 255, 255, 168), 1.2f);
     g.DrawPath(&panelRim, &panel);
 
     auto section = [&](REAL top, const wchar_t* title) {
-        SolidBrush tick(rgba(213, 178, 114, 228));
+        SolidBrush tick(rgba(134, 86, 39, 244));
         g.FillRectangle(&tick, kTrackX0, top + 6.0f, 2.5f, 12.0f);
-        uiText(g, title, 13.2f, FontStyleBold, rgba(214, 184, 132, 238), kTrackX0 + 13.0f, top - 2.0f, 160.0f, 24.0f);
-        Pen rule(rgba(255, 245, 226, 15), 1.0f);
+        uiText(g, title, 13.2f, FontStyleBold, rgba(118, 73, 32, 248), kTrackX0 + 13.0f, top - 2.0f, 160.0f, 24.0f);
+        Pen rule(rgba(94, 66, 48, 42), 1.0f);
         g.DrawLine(&rule, kTrackX0 + 104.0f, top + 11.0f, kTrackX1, top + 11.0f);
     };
     section(148.0f, L"文字样式");
-    Pen divider(rgba(255, 245, 226, 15), 1.0f);
+    Pen divider(rgba(94, 66, 48, 42), 1.0f);
     g.DrawLine(&divider, kTrackX0, 352.0f, kTrackX1, 352.0f);
     section(368.0f, L"显示位置");
 
@@ -1227,14 +1228,14 @@ static void drawSettings(Graphics& g, const UiState& ui)
     // Status is a single quiet lamp plus one line of copy.
     const REAL dotY = kBtnY + kBtnH * 0.5f;
     if (ui.dirty) {
-        SolidBrush dot(rgba(231, 193, 124));
+        SolidBrush dot(rgba(171, 106, 42));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(224, 192, 133, 232),
+        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(112, 66, 25, 250),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     } else {
-        SolidBrush dot(rgba(140, 173, 151));
+        SolidBrush dot(rgba(63, 122, 92));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(155, 172, 158, 220),
+        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(58, 79, 66, 245),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     }
 }
