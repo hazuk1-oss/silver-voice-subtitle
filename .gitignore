@@ -1,0 +1,7 @@
+# local build output
+/build/
+/dist/
+*.log
+# runtime diagnostics written next to the installed mod
+/mod/VoiceSubtitle/*.txt
+/mod/VoiceSubtitle/*.bak_*
