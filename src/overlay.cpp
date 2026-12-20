@@ -49,6 +49,10 @@ struct SubtitleSettings {
     int backing = 0;           // percent of dark plate opacity, 0..100
     int posX = 50;             // horizontal anchor in percent, 0 left .. 100 right
     int bottomTenths = 125;    // distance of the subtitle box bottom from screen bottom, in 0.1%
+    bool langJa = true;        // voice-language subtitle switches
+    bool langZh = true;
+    bool langEn = true;
+    bool langKo = true;
 };
 
 static int clampInt(int v, int lo, int hi)
@@ -70,7 +74,8 @@ static bool sameSettings(const SubtitleSettings& a, const SubtitleSettings& b)
 {
     return a.fontScale == b.fontScale && a.outline == b.outline &&
            a.backing == b.backing && a.posX == b.posX &&
-           a.bottomTenths == b.bottomTenths;
+           a.bottomTenths == b.bottomTenths && a.langJa == b.langJa &&
+           a.langZh == b.langZh && a.langEn == b.langEn && a.langKo == b.langKo;
 }
 
 static std::wstring module_dir()
@@ -115,6 +120,10 @@ static SubtitleSettings loadSettings(const std::wstring& path)
         else if (strcmp(key, "backing") == 0)            s.backing = atoi(val);
         else if (strcmp(key, "position_x") == 0)         s.posX = atoi(val);
         else if (strcmp(key, "bottom_pct") == 0)         s.bottomTenths = (int)llround(atof(val) * 10.0);
+        else if (strcmp(key, "lang_ja") == 0)            s.langJa = atoi(val) != 0;
+        else if (strcmp(key, "lang_zh") == 0)            s.langZh = atoi(val) != 0;
+        else if (strcmp(key, "lang_en") == 0)            s.langEn = atoi(val) != 0;
+        else if (strcmp(key, "lang_ko") == 0)            s.langKo = atoi(val) != 0;
     }
     return normalized(s);
 }
@@ -131,11 +140,16 @@ static bool saveSettings(const std::wstring& path, const SubtitleSettings& in)
     fprintf(f, "# backing: 0-100 percent darkening behind the text\r\n");
     fprintf(f, "# position_x: 0 (left) - 50 (center) - 100 (right)\r\n");
     fprintf(f, "# bottom_pct: distance of subtitle bottom from screen bottom, percent of screen height\r\n");
+    fprintf(f, "# voice-language subtitle switches: 1 on, 0 off\r\n");
     fprintf(f, "font_size=%d\r\n", s.fontScale);
     fprintf(f, "outline=%d\r\n", s.outline);
     fprintf(f, "backing=%d\r\n", s.backing);
     fprintf(f, "position_x=%d\r\n", s.posX);
     fprintf(f, "bottom_pct=%.1f\r\n", s.bottomTenths / 10.0);
+    fprintf(f, "lang_ja=%d\r\n", s.langJa ? 1 : 0);
+    fprintf(f, "lang_zh=%d\r\n", s.langZh ? 1 : 0);
+    fprintf(f, "lang_en=%d\r\n", s.langEn ? 1 : 0);
+    fprintf(f, "lang_ko=%d\r\n", s.langKo ? 1 : 0);
     bool ok = fflush(f) == 0;
     ok = (fclose(f) == 0) && ok;
     if (!ok) { DeleteFileW(tmp.c_str()); return false; }
@@ -663,6 +677,13 @@ static const REAL kTrackX0 = 760.0f;
 static const REAL kTrackX1 = 1136.0f;
 static const int kSliderLabelY[kSliderCount] = { 174, 230, 286, 390, 446 };
 static const int kSliderTrackY[kSliderCount] = { 212, 268, 324, 428, 484 };
+// Voice-language subtitle switches sit in the quiet top row, between the
+// wordmark and the version capsule, so the control panel keeps its spacing.
+static const int kLangChipX = 782;
+static const int kLangChipY = 29;
+static const int kLangChipW = 50;
+static const int kLangChipH = 26;
+static const int kLangChipGap = 6;
 static const int kBtnY = 536;
 static const int kBtnH = 48;
 static const int kBtnCloseX = 760;
@@ -674,6 +695,20 @@ static const int kBtnSaveW = 180;
 static const REAL kWinCloseCX = 1152.0f;
 static const REAL kWinCloseCY = 50.0f;
 static const REAL kWinCloseR = 18.0f;
+// The close confirmation is drawn inside the same frosted window, not as a
+// native message box, so it keeps the same typography and button feedback.
+static const REAL kModalX = 340.0f;
+static const REAL kModalY = 152.0f;
+static const REAL kModalW = 520.0f;
+static const REAL kModalH = 318.0f;
+static const int kModalBtnY = 386;
+static const int kModalBtnH = 48;
+static const int kModalCancelX = 370;
+static const int kModalCancelW = 108;
+static const int kModalMinX = 490;
+static const int kModalMinW = 148;
+static const int kModalCloseX = 650;
+static const int kModalCloseW = 166;
 static const wchar_t* kUiVersion = L"v1.0.0";
 
 struct UiState {
@@ -683,12 +718,52 @@ struct UiState {
     int activeSlider = -1;
     int hoverButton = -1;
     int hoverSlider = -1;
+    int hoverLang = -1;
+    int pressedLang = -1;
     bool hoverWinClose = false;
+    int hoverModal = -1;
+    int pressedButton = -1;
+    int pressedModal = -1;
+    bool confirmClose = false;
+    // 0 = none, 1 = defaults restored, 2 = saved. The short-lived value is a
+    // visible acknowledgement after a click, separate from the dirty state.
+    int feedback = 0;
+    ULONGLONG feedbackUntil = 0;
     bool trackingMouse = false;
     double scale = 1.0;
     std::wstring status;
     bool statusError = false;
 };
+
+static const wchar_t* langLabel(int idx)
+{
+    switch (idx) {
+        case 0: return L"日配";
+        case 1: return L"中配";
+        case 2: return L"英配";
+        default: return L"韩配";
+    }
+}
+
+static bool* langSetting(SubtitleSettings& s, int idx)
+{
+    switch (idx) {
+        case 0: return &s.langJa;
+        case 1: return &s.langZh;
+        case 2: return &s.langEn;
+        default: return &s.langKo;
+    }
+}
+
+static bool langEnabled(const SubtitleSettings& s, int idx)
+{
+    switch (idx) {
+        case 0: return s.langJa;
+        case 1: return s.langZh;
+        case 2: return s.langEn;
+        default: return s.langKo;
+    }
+}
 
 static UiState* g_ui = nullptr;
 
@@ -845,6 +920,35 @@ static Bitmap* uiGameFrame()
     return cached;
 }
 
+// Compact voice-language switch: filled brass means "show subtitles for this
+// voice pack", frosted outline means muted. It uses the same inlaid materials
+// as the sliders and buttons instead of a separate control style.
+static void drawLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+{
+    const REAL x = (REAL)(kLangChipX + idx * (kLangChipW + kLangChipGap));
+    const REAL y = (REAL)kLangChipY;
+    const REAL w = (REAL)kLangChipW, h = (REAL)kLangChipH;
+    const REAL sink = pressed ? 1.0f : 0.0f;
+    GraphicsPath path;
+    addRoundRect(path, RectF(x, y + sink, w, h), h * 0.5f);
+    if (on) {
+        Color top = pressed ? rgba(139, 91, 40, 235) : (hover ? rgba(205, 151, 82, 242) : rgba(184, 129, 65, 236));
+        Color bottom = pressed ? rgba(156, 104, 49, 240) : (hover ? rgba(175, 120, 58, 244) : rgba(153, 101, 46, 240));
+        LinearGradientBrush fill(PointF(0.0f, y), PointF(0.0f, y + h), top, bottom);
+        g.FillPath(&fill, &path);
+        Pen rim(rgba(255, 240, 210, pressed ? 90 : 132), 1.0f);
+        g.DrawPath(&rim, &path);
+    } else {
+        Color fillCol = pressed ? rgba(226, 208, 183, 190) : (hover ? rgba(255, 252, 246, 190) : rgba(255, 250, 244, 122));
+        SolidBrush fill(fillCol);
+        g.FillPath(&fill, &path);
+        Pen rim(rgba(108, 71, 40, hover ? 176 : 122), hover ? 1.25f : 1.0f);
+        g.DrawPath(&rim, &path);
+    }
+    Color ink = on ? rgba(255, 250, 238, 252) : rgba(85, 53, 30, hover ? 252 : 232);
+    uiText(g, langLabel(idx), 12.4f, FontStyleBold, ink, x, y + sink, w, h, StringAlignmentCenter);
+}
+
 static void drawSlider(Graphics& g, const UiState& ui, int idx)
 {
     int lo, hi, step;
@@ -891,36 +995,119 @@ static void drawSlider(Graphics& g, const UiState& ui, int idx)
     g.FillEllipse(&inlay, kx - 2.6f, y - 2.6f, 5.2f, 5.2f);
 }
 
-static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstring& label, int kind, bool hover)
+static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstring& label, int kind,
+                       bool hover, bool pressed = false, bool flash = false)
 {
     RectF r((REAL)x, (REAL)y, (REAL)w, (REAL)h);
+    const REAL sink = pressed ? 1.5f : 0.0f;
     GraphicsPath p;
     if (kind == 1) {
         // One primary action, lit like a small brass plate.
-        addRoundRect(p, RectF(r.X, r.Y + 3.0f, r.Width, r.Height), 14.0f);
-        SolidBrush shadow(rgba(82, 48, 22, 66));
+        if (flash) {
+            GraphicsPath glow;
+            addRoundRect(glow, RectF(r.X - 4.0f, r.Y - 2.0f, r.Width + 8.0f, r.Height + 10.0f), 17.0f);
+            SolidBrush halo(rgba(255, 222, 148, 92));
+            g.FillPath(&halo, &glow);
+        }
+        addRoundRect(p, RectF(r.X, r.Y + sink + (pressed ? 1.0f : 3.0f), r.Width, r.Height), 14.0f);
+        SolidBrush shadow(rgba(82, 48, 22, pressed ? 42 : 66));
         g.FillPath(&shadow, &p);
-        addRoundRect(p, r, 14.0f);
+        addRoundRect(p, RectF(r.X, r.Y + sink, r.Width, r.Height), 14.0f);
+        Color top = pressed ? rgba(222, 173, 92) : (flash ? rgba(255, 233, 168) : (hover ? rgba(250, 219, 151) : rgba(241, 199, 119)));
+        Color bottom = pressed ? rgba(185, 127, 58) : (flash ? rgba(238, 188, 99) : (hover ? rgba(228, 180, 97) : rgba(208, 152, 76)));
         LinearGradientBrush fill(PointF(0.0f, r.Y), PointF(0.0f, r.Y + r.Height),
-                                 hover ? rgba(250, 219, 151) : rgba(241, 199, 119),
-                                 hover ? rgba(228, 180, 97) : rgba(208, 152, 76));
+                                 top, bottom);
         g.FillPath(&fill, &p);
-        Pen sheen(rgba(255, 250, 235, 150), 1.0f);
+        Pen sheen(rgba(255, 250, 235, pressed ? 95 : 150), 1.0f);
         g.DrawPath(&sheen, &p);
-        uiText(g, label, 16.0f, FontStyleBold, rgba(37, 28, 17), (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
+        uiText(g, label, 16.0f, FontStyleBold, rgba(37, 28, 17), (REAL)x, (REAL)y + sink + (pressed ? 1.0f : 0.0f), (REAL)w, (REAL)h, StringAlignmentCenter);
+    } else if (kind == 2) {
+        // Destructive confirmation action: warm terracotta, but still part of
+        // the same brass-and-ivory family.
+        addRoundRect(p, RectF(r.X, r.Y + sink + (pressed ? 1.0f : 3.0f), r.Width, r.Height), 14.0f);
+        SolidBrush shadow(rgba(82, 38, 24, pressed ? 44 : 76));
+        g.FillPath(&shadow, &p);
+        addRoundRect(p, RectF(r.X, r.Y + sink, r.Width, r.Height), 14.0f);
+        LinearGradientBrush fill(PointF(0.0f, r.Y), PointF(0.0f, r.Y + r.Height),
+                                 pressed ? rgba(173, 84, 59) : (hover ? rgba(220, 125, 92) : rgba(196, 101, 73)),
+                                 pressed ? rgba(137, 61, 43) : (hover ? rgba(170, 82, 57) : rgba(151, 69, 48)));
+        g.FillPath(&fill, &p);
+        Pen sheen(rgba(255, 225, 205, pressed ? 80 : 120), 1.0f);
+        g.DrawPath(&sheen, &p);
+        uiText(g, label, 16.0f, FontStyleBold, rgba(255, 248, 238), (REAL)x, (REAL)y + sink + (pressed ? 1.0f : 0.0f), (REAL)w, (REAL)h, StringAlignmentCenter);
     } else {
         // Secondary actions are quiet until pointed at.
-        addRoundRect(p, r, 12.0f);
-        SolidBrush fill(hover ? rgba(255, 252, 245, 176) : rgba(255, 249, 240, 94));
+        addRoundRect(p, RectF(r.X, r.Y + sink, r.Width, r.Height), 12.0f);
+        if (flash) {
+            GraphicsPath glow;
+            addRoundRect(glow, RectF(r.X - 4.0f, r.Y - 2.0f, r.Width + 8.0f, r.Height + 8.0f), 15.0f);
+            SolidBrush halo(rgba(255, 220, 151, 96));
+            g.FillPath(&halo, &glow);
+        }
+        Color fillCol = pressed ? rgba(240, 211, 166, 206) : (flash ? rgba(255, 239, 199, 214) : (hover ? rgba(255, 252, 245, 176) : rgba(255, 249, 240, 94)));
+        SolidBrush fill(fillCol);
         g.FillPath(&fill, &p);
-        if (hover) {
-            Pen hoverRim(rgba(150, 104, 64, 56), 1.0f);
+        if (hover || pressed || flash) {
+            Pen hoverRim(pressed ? rgba(132, 80, 38, 150) : (flash ? rgba(170, 112, 50, 140) : rgba(150, 104, 64, 56)), pressed ? 1.4f : 1.0f);
             g.DrawPath(&hoverRim, &p);
         }
         uiText(g, label, 15.2f, FontStyleRegular,
-               hover ? rgba(43, 30, 23, 255) : rgba(70, 53, 43, 232),
-               (REAL)x, (REAL)y, (REAL)w, (REAL)h, StringAlignmentCenter);
+               (hover || pressed || flash) ? rgba(43, 30, 23, 255) : rgba(70, 53, 43, 232),
+               (REAL)x, (REAL)y + sink, (REAL)w, (REAL)h, StringAlignmentCenter);
     }
+}
+
+static void drawModal(Graphics& g, const UiState& ui)
+{
+    // Scrim keeps the dialog unmistakably modal while letting the artwork show
+    // through as a dimmed backdrop.
+    SolidBrush scrim(rgba(39, 27, 22, 118));
+    g.FillRectangle(&scrim, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
+
+    const RectF card(kModalX, kModalY, kModalW, kModalH);
+    GraphicsPath shadowPath;
+    addRoundRect(shadowPath, RectF(card.X, card.Y + 10.0f, card.Width, card.Height), 26.0f);
+    SolidBrush shadow(rgba(45, 26, 18, 88));
+    g.FillPath(&shadow, &shadowPath);
+
+    GraphicsPath cardPath;
+    addRoundRect(cardPath, card, 24.0f);
+    LinearGradientBrush fill(PointF(card.X, card.Y), PointF(card.X, card.Y + card.Height),
+                             rgba(255, 252, 247, 253), rgba(252, 243, 231, 253));
+    g.FillPath(&fill, &cardPath);
+    Pen rim(rgba(255, 255, 255, 228), 1.4f);
+    g.DrawPath(&rim, &cardPath);
+
+    // A small brass-ringed exclamation mark is the only ornament.
+    const REAL cx = kModalX + kModalW * 0.5f;
+    SolidBrush medallion(rgba(244, 220, 176, 208));
+    g.FillEllipse(&medallion, cx - 22.0f, kModalY + 22.0f, 44.0f, 44.0f);
+    Pen medallionRim(rgba(154, 99, 45, 170), 1.4f);
+    g.DrawEllipse(&medallionRim, cx - 22.0f, kModalY + 22.0f, 44.0f, 44.0f);
+    uiText(g, L"!", 24.0f, FontStyleBold, rgba(106, 63, 27), cx - 22.0f, kModalY + 21.0f, 44.0f, 44.0f, StringAlignmentCenter, uiSerifFamily());
+
+    uiText(g, L"要离开字幕设置吗？", 24.0f, FontStyleBold, rgba(42, 29, 23),
+           card.X, kModalY + 74.0f, card.Width, 40.0f, StringAlignmentCenter, uiSerifFamily());
+    uiText(g, L"最小化会保留当前设置，稍后从任务栏恢复即可。", 15.1f, FontStyleRegular, rgba(62, 45, 36, 244),
+           card.X, kModalY + 118.0f, card.Width, 24.0f, StringAlignmentCenter);
+    uiText(g, L"关闭应用会退出字幕设置，稍后可以重新打开。", 15.1f, FontStyleRegular, rgba(62, 45, 36, 244),
+           card.X, kModalY + 143.0f, card.Width, 24.0f, StringAlignmentCenter);
+    if (ui.dirty) {
+        uiText(g, L"当前有未保存的更改，关闭应用前会再询问是否保存。", 13.2f, FontStyleRegular, rgba(133, 80, 31, 250),
+               card.X, kModalY + 178.0f, card.Width, 22.0f, StringAlignmentCenter);
+    } else {
+        uiText(g, L"设置已保存，可以放心最小化或关闭。", 13.2f, FontStyleRegular, rgba(62, 96, 78, 238),
+               card.X, kModalY + 178.0f, card.Width, 22.0f, StringAlignmentCenter);
+    }
+    Pen rule(rgba(94, 66, 48, 38), 1.0f);
+    g.DrawLine(&rule, kModalX + 32.0f, kModalY + 214.0f, kModalX + kModalW - 32.0f, kModalY + 214.0f);
+
+    drawButton(g, kModalCancelX, kModalBtnY, kModalCancelW, kModalBtnH, L"取消", 0,
+               ui.hoverModal == 0, ui.pressedModal == 0);
+    drawButton(g, kModalMinX, kModalBtnY, kModalMinW, kModalBtnH, L"最小化", 0,
+               ui.hoverModal == 1, ui.pressedModal == 1);
+    drawButton(g, kModalCloseX, kModalBtnY, kModalCloseW, kModalBtnH, L"关闭应用", 2,
+               ui.hoverModal == 2, ui.pressedModal == 2);
 }
 
 // Last-resort look if the embedded artwork is ever missing from a custom build:
@@ -1174,7 +1361,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
     uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
-    uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
+    uiText(g, L"日 / 中 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
            49.0f, 97.0f, 680.0f, 22.0f);
 
     RectF capsule((REAL)kUIW - 166.0f, 36.0f, 82.0f, 28.0f);
@@ -1195,6 +1382,14 @@ static void drawSettings(Graphics& g, const UiState& ui)
     g.DrawLine(&closePen, kWinCloseCX + 4.5f, kWinCloseCY - 4.5f, kWinCloseCX - 4.5f, kWinCloseCY + 4.5f);
     Pen headerRule(rgba(89, 62, 45, 58), 1.0f);
     g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
+
+    // Per-voice-pack subtitle switches, visible at a glance in the top row.
+    uiText(g, L"语音字幕", 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+           702.0f, (REAL)kLangChipY, 70.0f, (REAL)kLangChipH);
+    for (int i = 0; i < 4; i++) {
+        drawLangChip(g, i, langEnabled(ui.s, i), ui.hoverLang == i || ui.pressedLang == i,
+                     ui.pressedLang == i);
+    }
 
     drawPreview(g, ui);
 
@@ -1222,13 +1417,34 @@ static void drawSettings(Graphics& g, const UiState& ui)
 
     for (int i = 0; i < kSliderCount; i++) drawSlider(g, ui, i);
 
-    drawButton(g, kBtnCloseX, kBtnY, kBtnCloseW, kBtnH, L"关闭", 0, ui.hoverButton == 0);
-    drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, L"恢复默认", 0, ui.hoverButton == 1);
-    drawButton(g, kBtnSaveX, kBtnY, kBtnSaveW, kBtnH, L"保存并应用", 1, ui.hoverButton == 2);
+    ULONGLONG now = GetTickCount64();
+    bool restoredNow = ui.feedback == 1 && now < ui.feedbackUntil;
+    bool savedNow = ui.feedback == 2 && now < ui.feedbackUntil;
+    drawButton(g, kBtnCloseX, kBtnY, kBtnCloseW, kBtnH, L"关闭", 0,
+               ui.hoverButton == 0, ui.pressedButton == 0);
+    drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, L"恢复默认", 0,
+               ui.hoverButton == 1, ui.pressedButton == 1, restoredNow);
+    drawButton(g, kBtnSaveX, kBtnY, kBtnSaveW, kBtnH, L"保存并应用", 1,
+               ui.hoverButton == 2, ui.pressedButton == 2, savedNow);
 
     // Status is a single quiet lamp plus one line of copy.
     const REAL dotY = kBtnY + kBtnH * 0.5f;
-    if (ui.dirty) {
+    if (savedNow) {
+        SolidBrush dot(rgba(43, 113, 81));
+        g.FillEllipse(&dot, 50.0f, dotY - 8.0f, 16.0f, 16.0f);
+        Pen tick(rgba(255, 252, 240), 2.0f);
+        tick.SetStartCap(LineCapRound);
+        tick.SetEndCap(LineCapRound);
+        g.DrawLine(&tick, 54.0f, dotY + 0.5f, 57.0f, dotY + 3.5f);
+        g.DrawLine(&tick, 57.0f, dotY + 3.5f, 62.5f, dotY - 3.0f);
+        uiText(g, L"已保存并应用   ·   游戏内字幕会实时更新", 14.2f, FontStyleBold, rgba(31, 87, 62, 252),
+               68.0f, kBtnY, 560.0f, (REAL)kBtnH);
+    } else if (restoredNow) {
+        SolidBrush dot(rgba(196, 128, 47));
+        g.FillEllipse(&dot, 50.0f, dotY - 4.0f, 8.0f, 8.0f);
+        uiText(g, L"已恢复默认设置   ·   点「保存并应用」让它生效", 14.2f, FontStyleBold, rgba(112, 67, 26, 252),
+               68.0f, kBtnY, 560.0f, (REAL)kBtnH);
+    } else if (ui.dirty) {
         SolidBrush dot(rgba(171, 106, 42));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
         uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(98, 57, 21, 252),
@@ -1239,6 +1455,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
         uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(39, 54, 45, 250),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     }
+    if (ui.confirmClose) drawModal(g, ui);
 }
 
 static bool saveUiSettings(HWND hwnd, UiState& ui)
@@ -1265,11 +1482,31 @@ static bool hitButton(const UiState& ui, REAL x, REAL y, int& which)
     return false;
 }
 
+static bool hitModalButton(const UiState& ui, REAL x, REAL y, int& which)
+{
+    if (!ui.confirmClose) return false;
+    if (y < (REAL)kModalBtnY - 4.0f || y > (REAL)(kModalBtnY + kModalBtnH + 4)) return false;
+    if (x >= kModalCancelX && x <= kModalCancelX + kModalCancelW) { which = 0; return true; }
+    if (x >= kModalMinX && x <= kModalMinX + kModalMinW) { which = 1; return true; }
+    if (x >= kModalCloseX && x <= kModalCloseX + kModalCloseW) { which = 2; return true; }
+    return false;
+}
+
 static int hitSlider(REAL x, REAL y)
 {
     for (int i = 0; i < kSliderCount; i++) {
         REAL rowY = (REAL)kSliderTrackY[i];
         if (x >= kTrackX0 - 18.0f && x <= kTrackX1 + 18.0f && y >= rowY - 18.0f && y <= rowY + 18.0f) return i;
+    }
+    return -1;
+}
+
+static int hitLangChip(REAL x, REAL y)
+{
+    if (y < (REAL)kLangChipY - 3.0f || y > (REAL)(kLangChipY + kLangChipH + 3)) return -1;
+    for (int i = 0; i < 4; i++) {
+        REAL cx = (REAL)(kLangChipX + i * (kLangChipW + kLangChipGap));
+        if (x >= cx && x <= cx + kLangChipW) return i;
     }
     return -1;
 }
@@ -1306,18 +1543,65 @@ static void dragSliderTo(UiState& ui, REAL x)
     if (sliderValue(ui.s, idx) != v) {
         setSliderValue(ui.s, idx, v);
         ui.dirty = !sameSettings(ui.s, ui.saved);
+        ui.feedback = 0;
     }
+}
+
+static void beginFeedback(UiState& ui, HWND hwnd, int kind, DWORD ms)
+{
+    ui.feedback = kind;
+    ui.feedbackUntil = GetTickCount64() + ms;
+    SetTimer(hwnd, 1, 40, NULL);
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
+static void openConfirmClose(UiState& ui, HWND hwnd)
+{
+    if (ui.confirmClose) return;
+    ui.confirmClose = true;
+    ui.hoverModal = -1;
+    ui.pressedModal = -1;
+    ui.pressedButton = -1;
+    ui.pressedLang = -1;
+    ui.activeSlider = -1;
+    ui.hoverButton = -1;
+    ui.hoverSlider = -1;
+    ui.hoverLang = -1;
+    ui.hoverWinClose = false;
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
+static void dismissConfirmClose(UiState& ui)
+{
+    ui.confirmClose = false;
+    ui.hoverModal = -1;
+    ui.pressedModal = -1;
+    ui.hoverButton = -1;
+    ui.hoverSlider = -1;
+    ui.hoverLang = -1;
+    ui.hoverWinClose = false;
 }
 
 static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
 {
+    if (ui.confirmClose) {
+        int hm = -1;
+        hitModalButton(ui, x, y, hm);
+        if (hm != ui.hoverModal) {
+            ui.hoverModal = hm;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return;
+    }
     int hb = -1;
     hitButton(ui, x, y, hb);
     int hs = hitSlider(x, y);
+    int hl = hitLangChip(x, y);
     bool hc = hitWinClose(x, y);
-    if (hb != ui.hoverButton || hs != ui.hoverSlider || hc != ui.hoverWinClose) {
+    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hc != ui.hoverWinClose) {
         ui.hoverButton = hb;
         ui.hoverSlider = hs;
+        ui.hoverLang = hl;
         ui.hoverWinClose = hc;
         InvalidateRect(hwnd, NULL, FALSE);
     }
@@ -1329,12 +1613,23 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     switch (msg) {
         case WM_ERASEBKGND:
             return 1;
+        case WM_TIMER:
+            if (w == 1) {
+                ULONGLONG now = GetTickCount64();
+                if (ui.feedback == 0 || now >= ui.feedbackUntil) {
+                    ui.feedback = 0;
+                    KillTimer(hwnd, 1);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+            }
+            return 0;
         case WM_NCHITTEST: {
             POINT p;
             GetCursorPos(&p);
             ScreenToClient(hwnd, &p);
             REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
-            if (y >= 0.0f && y <= 114.0f && !hitWinClose(x, y)) return HTCAPTION;
+            if (!ui.confirmClose && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
+                hitLangChip(x, y) < 0) return HTCAPTION;
             return HTCLIENT;
         }
         case WM_PAINT: {
@@ -1364,20 +1659,34 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_LBUTTONDOWN: {
             POINT p = logicalMouse(hwnd, l);
+            if (ui.confirmClose) {
+                int mb = -1;
+                if (hitModalButton(ui, (REAL)p.x, (REAL)p.y, mb)) {
+                    ui.pressedModal = mb;
+                    ui.hoverModal = mb;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
             if (hitWinClose((REAL)p.x, (REAL)p.y)) {
-                SendMessageW(hwnd, WM_CLOSE, 0, 0);
+                openConfirmClose(ui, hwnd);
+                return 0;
+            }
+            int chip = hitLangChip((REAL)p.x, (REAL)p.y);
+            if (chip >= 0) {
+                ui.pressedLang = chip;
+                ui.hoverLang = chip;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
             int btn = -1;
             if (hitButton(ui, (REAL)p.x, (REAL)p.y, btn)) {
-                if (btn == 0) { SendMessageW(hwnd, WM_CLOSE, 0, 0); }
-                else if (btn == 1) {
-                    ui.s = SubtitleSettings();
-                    ui.dirty = !sameSettings(ui.s, ui.saved);
-                    InvalidateRect(hwnd, NULL, FALSE);
-                } else if (btn == 2) {
-                    if (saveUiSettings(hwnd, ui)) InvalidateRect(hwnd, NULL, FALSE);
-                }
+                ui.pressedButton = btn;
+                ui.hoverButton = btn;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
             int idx = hitSlider((REAL)p.x, (REAL)p.y);
@@ -1396,7 +1705,9 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 TrackMouseEvent(&tme);
                 ui.trackingMouse = true;
             }
-            if (ui.activeSlider >= 0) {
+            if (ui.confirmClose) {
+                if (ui.pressedModal < 0) updateHover(ui, hwnd, (REAL)p.x, (REAL)p.y);
+            } else if (ui.activeSlider >= 0) {
                 dragSliderTo(ui, (REAL)p.x);
                 InvalidateRect(hwnd, NULL, FALSE);
             } else {
@@ -1406,22 +1717,93 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
-            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverWinClose) {
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverWinClose || ui.hoverModal != -1) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
+                ui.hoverLang = -1;
                 ui.hoverWinClose = false;
+                ui.hoverModal = -1;
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
-        case WM_LBUTTONUP:
+        case WM_LBUTTONUP: {
+            POINT up = logicalMouse(hwnd, l);
+            if (ui.pressedButton >= 0) {
+                int pressed = ui.pressedButton;
+                ui.pressedButton = -1;
+                ReleaseCapture();
+                int hit = -1;
+                bool over = hitButton(ui, (REAL)up.x, (REAL)up.y, hit) && hit == pressed;
+                if (over) {
+                    if (pressed == 0) {
+                        openConfirmClose(ui, hwnd);
+                        return 0;
+                    } else if (pressed == 1) {
+                        ui.s = SubtitleSettings();
+                        ui.dirty = !sameSettings(ui.s, ui.saved);
+                        beginFeedback(ui, hwnd, 1, 1600);
+                    } else if (pressed == 2) {
+                        if (saveUiSettings(hwnd, ui)) beginFeedback(ui, hwnd, 2, 2000);
+                    }
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (ui.pressedLang >= 0) {
+                int pressed = ui.pressedLang;
+                ui.pressedLang = -1;
+                ReleaseCapture();
+                if (hitLangChip((REAL)up.x, (REAL)up.y) == pressed) {
+                    bool* flag = langSetting(ui.s, pressed);
+                    *flag = !*flag;
+                    ui.dirty = !sameSettings(ui.s, ui.saved);
+                    ui.feedback = 0;
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (ui.pressedModal >= 0) {
+                int pressed = ui.pressedModal;
+                ui.pressedModal = -1;
+                ReleaseCapture();
+                int hit = -1;
+                bool over = hitModalButton(ui, (REAL)up.x, (REAL)up.y, hit) && hit == pressed;
+                if (over) {
+                    if (pressed == 0) {
+                        dismissConfirmClose(ui);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    } else if (pressed == 1) {
+                        dismissConfirmClose(ui);
+                        ShowWindow(hwnd, SW_MINIMIZE);
+                    } else if (pressed == 2) {
+                        dismissConfirmClose(ui);
+                        if (ui.dirty) {
+                            int r = MessageBoxW(hwnd, L"有尚未保存的更改，要先保存吗？", L"SilverVoice 字幕设置", MB_YESNOCANCEL | MB_ICONQUESTION);
+                            if (r == IDCANCEL) { InvalidateRect(hwnd, NULL, FALSE); return 0; }
+                            if (r == IDYES && !saveUiSettings(hwnd, ui)) { InvalidateRect(hwnd, NULL, FALSE); return 0; }
+                        }
+                        DestroyWindow(hwnd);
+                    }
+                } else {
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
             if (ui.activeSlider >= 0) {
                 ui.activeSlider = -1;
                 ReleaseCapture();
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
+        }
         case WM_CAPTURECHANGED:
-            if (ui.activeSlider >= 0) { ui.activeSlider = -1; InvalidateRect(hwnd, NULL, FALSE); }
+            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedModal >= 0) {
+                ui.activeSlider = -1;
+                ui.pressedButton = -1;
+                ui.pressedLang = -1;
+                ui.pressedModal = -1;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
             return 0;
         case WM_SETCURSOR: {
             if (LOWORD(l) == HTCLIENT) {
@@ -1429,8 +1811,13 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 GetCursorPos(&p);
                 ScreenToClient(hwnd, &p);
                 REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
+                if (ui.confirmClose) {
+                    int mb;
+                    SetCursor(LoadCursorW(NULL, hitModalButton(ui, x, y, mb) ? IDC_HAND : IDC_ARROW));
+                    return TRUE;
+                }
                 int b;
-                if (hitSlider(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
+                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
                     SetCursor(LoadCursorW(NULL, IDC_HAND));
                     return TRUE;
                 }
@@ -1440,23 +1827,21 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             break;
         }
         case WM_KEYDOWN:
-            if (w == VK_ESCAPE) { SendMessageW(hwnd, WM_CLOSE, 0, 0); return 0; }
-            if (w == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-                if (saveUiSettings(hwnd, ui)) InvalidateRect(hwnd, NULL, FALSE);
+            if (w == VK_ESCAPE) {
+                if (ui.confirmClose) { dismissConfirmClose(ui); InvalidateRect(hwnd, NULL, FALSE); }
+                else openConfirmClose(ui, hwnd);
+                return 0;
+            }
+            if (!ui.confirmClose && w == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+                if (saveUiSettings(hwnd, ui)) beginFeedback(ui, hwnd, 2, 2000);
                 return 0;
             }
             break;
         case WM_CLOSE:
-            if (ui.dirty) {
-                int r = MessageBoxW(hwnd, L"有尚未保存的更改，要先保存吗？", L"SilverVoice 字幕设置", MB_YESNOCANCEL | MB_ICONQUESTION);
-                if (r == IDCANCEL) return 0;
-                if (r == IDYES) {
-                    if (!saveUiSettings(hwnd, ui)) return 0;
-                }
-            }
-            DestroyWindow(hwnd);
+            openConfirmClose(ui, hwnd);
             return 0;
         case WM_DESTROY:
+            KillTimer(hwnd, 1);
             PostQuitMessage(0);
             return 0;
     }

@@ -56,6 +56,7 @@ typedef struct {
     uint32_t id;
     uint32_t mediaId;
     uint32_t displayMs;
+    uint8_t  langMask;          /* one bit per voice language */
     wchar_t  text[VSUB_TEXT_MAX];
 } VsubEntry;
 
@@ -131,6 +132,9 @@ static volatile LONG g_last_rc;
 static volatile LONG g_last_count;
 static volatile LONG g_pending_count;
 static volatile LONG g_best_count;
+/* Enabled voice-language bits: 1 ja, 2 zh, 4 en, 8 ko. Reloaded live from
+ * settings.ini so the switches in the settings panel take effect immediately. */
+static volatile LONG g_lang_mask = 15;
 static DWORD g_overlay_pid;
 static DWORD g_overlay_err;
 static int g_counter_ok;
@@ -265,8 +269,8 @@ static void write_status(const char* note)
     DWORD wrote = 0;
     dir_file(path, L"vsub_status.txt");
     n = snprintf(buf, sizeof(buf),
-"SilverVoice subtitle core v13 (media-exact + long delayed voice wait)\r\n"
-        "entries=%d\r\n"
+"SilverVoice subtitle core v14 (four voice languages + live switches)\r\n"
+        "entries=%d voice_lang_mask=%ld (ja=1 zh=2 en=4 ko=8)\r\n"
         "captures=%ld media_captures=%ld fallback_captures=%ld unresolved=%ld\r\n"
         "candidates=%ld mismatches=%ld pending=%ld poll_ticks=%ld\r\n"
         "last_playing=%lu last_event=%lu last_media=%lu last_node=%lu\r\n"
@@ -276,7 +280,7 @@ static void write_status(const char* note)
         "hook_create=%d,%d,%d,%d hook_enabled=%d,%d,%d,%d\r\n"
         "overlay_pid=%lu overlay_err=%lu\r\n"
         "note=%s\r\n",
-        g_entry_n,
+        g_entry_n, (long)g_lang_mask,
         (long)g_captures, (long)g_media_captures, (long)g_fallback_captures, (long)g_unresolved,
         (long)g_candidates, (long)g_mismatches, (long)g_pending_count, (long)g_poll_ticks,
         (unsigned long)g_last_playing, (unsigned long)g_last_event,
@@ -312,7 +316,69 @@ static int parse_u32(const char* s, size_t len, uint32_t* out)
     return 1;
 }
 
-/* Table format: event_id <TAB> media_id(wem) <TAB> display_ms <TAB> UTF-8 text */
+static uint8_t lang_bit(const char* s, size_t n)
+{
+    if (n == 2 && s[0] == 'j' && s[1] == 'a') return 1;
+    if (n == 2 && s[0] == 'z' && s[1] == 'h') return 2;
+    if (n == 2 && s[0] == 'e' && s[1] == 'n') return 4;
+    if (n == 2 && s[0] == 'k' && s[1] == 'o') return 8;
+    return 0;
+}
+
+static void load_lang_settings(void)
+{
+    wchar_t path[MAX_PATH];
+    HANDLE h;
+    DWORD size, got = 0;
+    char* data;
+    char* p;
+    LONG mask = 15;
+    dir_file(path, L"settings.ini");
+    h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        InterlockedExchange(&g_lang_mask, 15);
+        return;
+    }
+    size = GetFileSize(h, NULL);
+    if (size == INVALID_FILE_SIZE || size > 65536u) {
+        CloseHandle(h);
+        InterlockedExchange(&g_lang_mask, 15);
+        return;
+    }
+    data = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)size + 1u);
+    if (!data) { CloseHandle(h); return; }
+    (void)ReadFile(h, data, size, &got, NULL);
+    CloseHandle(h);
+    data[got] = 0;
+    p = data;
+    while (*p) {
+        char* nl = strchr(p, '\n');
+        char* end = nl ? nl : p + strlen(p);
+        char* eq;
+        uint8_t bit = 0;
+        while (end > p && (end[-1] == '\r' || end[-1] == '\n')) end--;
+        if (end > p && *p != '#' && (eq = memchr(p, '=', (size_t)(end - p))) != NULL) {
+            size_t keyLen = (size_t)(eq - p);
+            char* v = eq + 1;
+            if (keyLen == 7 && memcmp(p, "lang_ja", 7) == 0) bit = 1;
+            else if (keyLen == 7 && memcmp(p, "lang_zh", 7) == 0) bit = 2;
+            else if (keyLen == 7 && memcmp(p, "lang_en", 7) == 0) bit = 4;
+            else if (keyLen == 7 && memcmp(p, "lang_ko", 7) == 0) bit = 8;
+            if (bit) {
+                while (v < end && (*v == ' ' || *v == '\t')) v++;
+                if (v >= end || *v != '1') mask &= ~(LONG)bit;
+            }
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    HeapFree(GetProcessHeap(), 0, data);
+    InterlockedExchange(&g_lang_mask, mask);
+}
+
+/* Table format: lang <TAB> event_id <TAB> media_id(wem) <TAB> display_ms <TAB> UTF-8 text.
+ * The old four-column format (without lang) is still accepted as Japanese. */
 static void load_table(void)
 {
     wchar_t path[MAX_PATH];
@@ -336,19 +402,29 @@ static void load_table(void)
     while (*p && g_entry_n < VSUB_MAX) {
         char* nl = strchr(p, '\n');
         char* end = nl ? nl : p + strlen(p);
-        char* c1; char* c2; char* c3;
+        char* c1; char* c2; char* c3; char* c4;
         uint32_t id = 0, media = 0, ms = 0;
+        uint8_t langMask = 0;
+        char* t = NULL;
         while (end > p && (end[-1] == '\r' || end[-1] == '\n')) end--;
         if (end > p && *p != '#') {
             c1 = memchr(p, '\t', (size_t)(end - p));
             c2 = c1 ? memchr(c1 + 1, '\t', (size_t)(end - c1 - 1)) : NULL;
             c3 = c2 ? memchr(c2 + 1, '\t', (size_t)(end - c2 - 1)) : NULL;
-            if (c1 && c2 && c3 &&
+            if (c1 && c2 && c3 && (langMask = lang_bit(p, (size_t)(c1 - p))) != 0) {
+                c4 = memchr(c3 + 1, '\t', (size_t)(end - c3 - 1));
+                if (c4 &&
+                    parse_u32(c1 + 1, (size_t)(c2 - c1 - 1), &id) &&
+                    parse_u32(c2 + 1, (size_t)(c3 - c2 - 1), &media) &&
+                    parse_u32(c3 + 1, (size_t)(c4 - c3 - 1), &ms)) t = c4 + 1;
+            } else if (c1 && c2 && c3 &&
                 parse_u32(p, (size_t)(c1 - p), &id) &&
                 parse_u32(c1 + 1, (size_t)(c2 - c1 - 1), &media) &&
-                parse_u32(c2 + 1, (size_t)(c3 - c2 - 1), &ms) &&
-                id && media && ms >= 200) {
-                char* t = c3 + 1;
+                parse_u32(c2 + 1, (size_t)(c3 - c2 - 1), &ms)) {
+                langMask = 1;
+                t = c3 + 1;
+            }
+            if (t && id && media && ms >= 200) {
                 wchar_t wtext[VSUB_TEXT_MAX];
                 int wn = MultiByteToWideChar(CP_UTF8, 0, t, (int)(end - t), wtext, VSUB_TEXT_MAX - 1);
                 if (wn > 0) {
@@ -356,6 +432,7 @@ static void load_table(void)
                     g_entries[g_entry_n].id = id;
                     g_entries[g_entry_n].mediaId = media;
                     g_entries[g_entry_n].displayMs = ms;
+                    g_entries[g_entry_n].langMask = langMask;
                     memcpy(g_entries[g_entry_n].text, wtext, (SIZE_T)(wn + 1) * sizeof(wchar_t));
                     g_entry_n++;
                 }
@@ -370,15 +447,19 @@ static void load_table(void)
 static int event_known(uint32_t id)
 {
     int i;
-    for (i = 0; i < g_entry_n; i++) if (g_entries[i].id == id) return 1;
+    LONG enabled = g_lang_mask;
+    for (i = 0; i < g_entry_n; i++)
+        if (g_entries[i].id == id && (g_entries[i].langMask & enabled)) return 1;
     return 0;
 }
 
 static VsubEntry* find_entry_media(uint32_t id, uint32_t mediaId)
 {
     int i;
+    LONG enabled = g_lang_mask;
     for (i = 0; i < g_entry_n; i++)
-        if (g_entries[i].id == id && g_entries[i].mediaId == mediaId) return &g_entries[i];
+        if (g_entries[i].id == id && g_entries[i].mediaId == mediaId &&
+            (g_entries[i].langMask & enabled)) return &g_entries[i];
     return NULL;
 }
 
@@ -388,8 +469,9 @@ static VsubEntry* find_fallback(uint32_t id)
 {
     VsubEntry* first = NULL;
     int i;
+    LONG enabled = g_lang_mask;
     for (i = 0; i < g_entry_n; i++) {
-        if (g_entries[i].id != id) continue;
+        if (g_entries[i].id != id || !(g_entries[i].langMask & enabled)) continue;
         if (!first) first = &g_entries[i];
         else if (wcscmp(first->text, g_entries[i].text) != 0) return NULL;
     }
@@ -664,10 +746,12 @@ static DWORD WINAPI poll_thread(LPVOID arg)
 {
     uint32_t last;
     DWORD lastStatus;
+    DWORD lastSettings;
     (void)arg;
     if (!g_counter) return 0;
     last = *g_counter;
     lastStatus = GetTickCount();
+    lastSettings = lastStatus;
     while (!g_stop) {
         uint32_t c, v, steps = 0;
         DWORD now;
@@ -690,6 +774,10 @@ static DWORD WINAPI poll_thread(LPVOID arg)
             }
         }
         now = GetTickCount();
+        if (now - lastSettings >= 500u) {
+            load_lang_settings();
+            lastSettings = now;
+        }
         process_pending(now);
         if (now - lastStatus >= 2000) {
             write_status("running");
@@ -730,6 +818,7 @@ __declspec(dllexport) int vsub_start(void)
     if (InterlockedCompareExchange(&g_started, 1, 0) != 0) return 0;
     dir_from_module();
     load_table();
+    load_lang_settings();
     reset_log(L"vsub_captures.txt",
         "time\tkind\trel_ms\tserial\tplaying_id\tevent_id\tmedia_id\taudio_node_id\tdisplay_ms\trc\tattempts\ttext\r\n");
     reset_log(L"vsub_trace.txt",
