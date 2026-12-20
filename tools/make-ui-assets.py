@@ -51,7 +51,7 @@ def main() -> None:
         r"C:\Users\Hazuk1\Downloads\恶势力专武满级图.png"
     )
     preview_src = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(
-        r"C:\Users\Hazuk1\Downloads\实时预览字幕位置参考图.png"
+        r"C:\Users\Hazuk1\Downloads\字幕位置实机预览图.png"
     )
     ASSETS.mkdir(parents=True, exist_ok=True)
     make_backdrop(backdrop_src).save(ASSETS / "ui_background.jpg", quality=89, optimize=True)
