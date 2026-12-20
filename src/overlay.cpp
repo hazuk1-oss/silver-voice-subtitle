@@ -650,28 +650,31 @@ static int runDump(int argc, wchar_t** argv)
 // Settings window (GDI+ custom-drawn, same static executable)
 // ---------------------------------------------------------------------------
 
-static const int kUIW = 1120;
-static const int kUIH = 764;
+static const int kUIW = 1200;
+static const int kUIH = 620;
 static const int kSliderCount = 5;
-// Left: a large live theatre for the subtitle. Right: a quiet instrument panel
-// with two groups of controls. Footer: status and three actions.
-static const RectF kPreviewCard(40.0f, 132.0f, 604.0f, 516.0f);
-static const RectF kControlPanel(672.0f, 132.0f, 408.0f, 516.0f);
-static const REAL kTrackX0 = 700.0f;
-static const REAL kTrackX1 = 1052.0f;
-static const int kSliderLabelY[kSliderCount] = { 188, 258, 328, 452, 522 };
-static const int kSliderTrackY[kSliderCount] = { 230, 300, 370, 494, 564 };
-static const int kBtnY = 676;
+// Left: a true 16:9 frame of the game with the live subtitle drawn over it.
+// Right: a quiet instrument panel with two groups of controls. Footer: status
+// and three actions. The preview maps percentages over the same rectangle as
+// the game monitor, so positions read the same way as in the real overlay.
+static const RectF kPreviewCard(36.0f, 132.0f, 672.0f, 378.0f);
+static const RectF kControlPanel(732.0f, 132.0f, 432.0f, 378.0f);
+static const REAL kTrackX0 = 760.0f;
+static const REAL kTrackX1 = 1136.0f;
+static const int kSliderLabelY[kSliderCount] = { 174, 230, 286, 390, 446 };
+static const int kSliderTrackY[kSliderCount] = { 212, 268, 324, 428, 484 };
+static const int kBtnY = 536;
 static const int kBtnH = 48;
-static const int kBtnCloseX = 676;
+static const int kBtnCloseX = 760;
 static const int kBtnCloseW = 72;
-static const int kBtnResetX = 760;
+static const int kBtnResetX = 844;
 static const int kBtnResetW = 128;
-static const int kBtnSaveX = 900;
+static const int kBtnSaveX = 984;
 static const int kBtnSaveW = 180;
-static const REAL kWinCloseCX = 1072.0f;
+static const REAL kWinCloseCX = 1152.0f;
 static const REAL kWinCloseCY = 50.0f;
 static const REAL kWinCloseR = 18.0f;
+static const wchar_t* kUiVersion = L"v1.0.0";
 
 struct UiState {
     SubtitleSettings s;
@@ -792,6 +795,56 @@ static Color rgba(BYTE r, BYTE g, BYTE b, BYTE a = 255)
     return Color(a, r, g, b);
 }
 
+#define IDR_UI_BACKDROP 101
+#define IDR_UI_GAME_FRAME 102
+
+// The settings artwork is compiled into the executable as RCDATA so the mod
+// stays a single self-contained settings.exe. GDI+ decodes the JPEG streams.
+static Bitmap* bitmapFromResource(int resourceId)
+{
+    HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(resourceId), RT_RCDATA);
+    if (!res) return nullptr;
+    DWORD bytes = SizeofResource(NULL, res);
+    HGLOBAL loaded = LoadResource(NULL, res);
+    void* data = loaded ? LockResource(loaded) : nullptr;
+    if (!data || bytes == 0) return nullptr;
+    HGLOBAL copy = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!copy) return nullptr;
+    void* dst = GlobalLock(copy);
+    if (!dst) { GlobalFree(copy); return nullptr; }
+    memcpy(dst, data, bytes);
+    GlobalUnlock(copy);
+    IStream* stream = nullptr;
+    if (FAILED(CreateStreamOnHGlobal(copy, TRUE, &stream)) || !stream) {
+        GlobalFree(copy);
+        return nullptr;
+    }
+    Bitmap* decoded = Bitmap::FromStream(stream, FALSE);
+    Bitmap* result = nullptr;
+    if (decoded && decoded->GetLastStatus() == Ok) {
+        result = decoded->Clone(0, 0, (INT)decoded->GetWidth(), (INT)decoded->GetHeight(), PixelFormat32bppPARGB);
+    }
+    delete decoded;
+    stream->Release();
+    return result;
+}
+
+static Bitmap* uiBackdrop()
+{
+    static Bitmap* cached = nullptr;
+    static bool tried = false;
+    if (!tried) { tried = true; cached = bitmapFromResource(IDR_UI_BACKDROP); }
+    return cached;
+}
+
+static Bitmap* uiGameFrame()
+{
+    static Bitmap* cached = nullptr;
+    static bool tried = false;
+    if (!tried) { tried = true; cached = bitmapFromResource(IDR_UI_GAME_FRAME); }
+    return cached;
+}
+
 static void drawSlider(Graphics& g, const UiState& ui, int idx)
 {
     int lo, hi, step;
@@ -868,7 +921,9 @@ static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstri
     }
 }
 
-static void drawPreview(Graphics& g, const UiState& ui)
+// Last-resort look if the embedded artwork is ever missing from a custom build:
+// an abstract dusk scene that still exercises the subtitle contrast.
+static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
 {
     const RectF& card = kPreviewCard;
     GraphicsPath clip;
@@ -1017,20 +1072,98 @@ static void drawPreview(Graphics& g, const UiState& ui)
     g.DrawPath(&outline, &clip);
 }
 
+static void drawPreview(Graphics& g, const UiState& ui)
+{
+    Bitmap* frame = uiGameFrame();
+    if (!frame || frame->GetLastStatus() != Ok) {
+        drawAbstractPreviewFallback(g, ui);
+        return;
+    }
+    const RectF& card = kPreviewCard;
+    GraphicsPath clip;
+    addRoundRect(clip, card, 24.0f);
+    GraphicsState saved = g.Save();
+    g.SetClip(&clip);
+
+    // A real in-game frame, unfiltered and uncropped: the rounded card is
+    // exactly 16:9, like the monitor the subtitle is placed on.
+    g.DrawImage(frame, card);
+
+    // Very light cinematic shading at the edges keeps the badge and the
+    // rounded outline legible without washing out the game's real contrast.
+    LinearGradientBrush upperFade(PointF(card.X, card.Y), PointF(card.X, card.Y + 72.0f),
+                                  rgba(6, 9, 14, 62), rgba(6, 9, 14, 0));
+    g.FillRectangle(&upperFade, RectF(card.X, card.Y, card.Width, 72.0f));
+    LinearGradientBrush lowerFade(PointF(card.X, card.Y + card.Height - 46.0f), PointF(card.X, card.Y + card.Height),
+                                  rgba(6, 8, 12, 0), rgba(6, 8, 12, 40));
+    g.FillRectangle(&lowerFade, RectF(card.X, card.Y + card.Height - 46.0f, card.Width, 46.0f));
+
+    // Live-preview badge, kept clear of the game's minimap in the upper left.
+    RectF badge(card.X + card.Width - 172.0f, card.Y + 16.0f, 152.0f, 30.0f);
+    GraphicsPath badgePath;
+    addRoundRect(badgePath, badge, 15.0f);
+    SolidBrush badgeFill(rgba(14, 13, 16, 156));
+    g.FillPath(&badgeFill, &badgePath);
+    Pen badgeLine(rgba(255, 236, 198, 44), 1.0f);
+    g.DrawPath(&badgeLine, &badgePath);
+    SolidBrush liveDot(rgba(233, 198, 133));
+    g.FillEllipse(&liveDot, badge.X + 14.0f, badge.Y + 12.0f, 6.0f, 6.0f);
+    uiText(g, L"实时预览 · 实机画面", 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
+           badge.X + 27.0f, badge.Y, 120.0f, 30.0f);
+
+    // Subtitle rendered by the exact same renderer as the in-game overlay.
+    // Scale and percentages are derived from the monitor maths in
+    // computeLayout()/overlayOrigin(): 378px preview height stands in for a
+    // 1080p frame, so 100% type is 11px here (31px at 1080p).
+    static const std::wstring sample = L"主人，今天也要一起出门吗？";
+    int base = 11;
+    int px = (base * ui.s.fontScale + 50) / 100;
+    if (px < 8) px = 8;
+    int maxW = (int)(card.Width * 0.76f);
+    Box* box = renderBox(sample, px, maxW, ui.s.outline, ui.s.backing);
+    REAL anchorX = card.X + card.Width * ui.s.posX / 100.0f;
+    REAL bx = anchorX - box->w * 0.5f;
+    if (bx < card.X) bx = card.X;
+    if (bx > card.X + card.Width - box->w) bx = card.X + card.Width - box->w;
+    REAL margin = card.Height * ui.s.bottomTenths / 1000.0f;
+    REAL by = card.Y + card.Height - margin - box->h;
+    if (by < card.Y) by = card.Y;
+    if (by > card.Y + card.Height - box->h) by = card.Y + card.Height - box->h;
+    g.DrawImage(box->bmp, (INT)llround(bx), (INT)llround(by), box->w, box->h);
+    delete box;
+
+    g.Restore(saved);
+    Pen outline(rgba(236, 211, 165, 48), 1.0f);
+    g.DrawPath(&outline, &clip);
+}
+
 static void drawSettings(Graphics& g, const UiState& ui)
 {
-    // Deep espresso, warm light from the upper left, no flat grey chrome.
-    LinearGradientBrush base(PointF(0.0f, 0.0f), PointF((REAL)kUIW, (REAL)kUIH),
-                             rgba(31, 27, 23), rgba(14, 13, 12));
-    g.FillRectangle(&base, 0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH);
-    GraphicsPath aura;
-    aura.AddEllipse(-220.0f, -230.0f, 900.0f, 520.0f);
-    PathGradientBrush ambient(&aura);
-    ambient.SetCenterColor(rgba(190, 139, 83, 30));
-    Color auraEdge[] = { rgba(190, 139, 83, 0) };
-    INT auraCount = 1;
-    ambient.SetSurroundColors(auraEdge, &auraCount);
-    g.FillPath(&ambient, &aura);
+    // Frosted character artwork fills the whole window. Espresso scrims at
+    // the top and bottom preserve the same calm contrast for header/footer.
+    Bitmap* backdrop = uiBackdrop();
+    if (backdrop && backdrop->GetLastStatus() == Ok) {
+        g.DrawImage(backdrop, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
+        LinearGradientBrush topScrim(PointF(0.0f, 0.0f), PointF(0.0f, 158.0f),
+                                     rgba(13, 11, 10, 184), rgba(13, 11, 10, 0));
+        g.FillRectangle(&topScrim, RectF(0.0f, 0.0f, (REAL)kUIW, 158.0f));
+        LinearGradientBrush footScrim(PointF(0.0f, (REAL)kUIH - 122.0f), PointF(0.0f, (REAL)kUIH),
+                                      rgba(12, 11, 10, 0), rgba(12, 11, 10, 196));
+        g.FillRectangle(&footScrim, RectF(0.0f, (REAL)kUIH - 122.0f, (REAL)kUIW, 122.0f));
+    } else {
+        // Deep espresso fallback for builds without embedded artwork.
+        LinearGradientBrush base(PointF(0.0f, 0.0f), PointF((REAL)kUIW, (REAL)kUIH),
+                                 rgba(31, 27, 23), rgba(14, 13, 12));
+        g.FillRectangle(&base, 0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH);
+        GraphicsPath aura;
+        aura.AddEllipse(-220.0f, -230.0f, 900.0f, 520.0f);
+        PathGradientBrush ambient(&aura);
+        ambient.SetCenterColor(rgba(190, 139, 83, 30));
+        Color auraEdge[] = { rgba(190, 139, 83, 0) };
+        INT auraCount = 1;
+        ambient.SetSurroundColors(auraEdge, &auraCount);
+        g.FillPath(&ambient, &aura);
+    }
 
     // Header: small spaced wordmark, editorial title, quiet version capsule.
     PointF diamond[] = { PointF(50.0f, 25.0f), PointF(56.0f, 31.0f), PointF(50.0f, 37.0f), PointF(44.0f, 31.0f) };
@@ -1042,14 +1175,14 @@ static void drawSettings(Graphics& g, const UiState& ui)
     uiText(g, L"日 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(174, 163, 145),
            49.0f, 97.0f, 680.0f, 22.0f);
 
-    RectF capsule(934.0f, 36.0f, 82.0f, 28.0f);
+    RectF capsule((REAL)kUIW - 166.0f, 36.0f, 82.0f, 28.0f);
     GraphicsPath capsulePath;
     addRoundRect(capsulePath, capsule, 14.0f);
     SolidBrush capsuleFill(rgba(255, 244, 222, 9));
     g.FillPath(&capsuleFill, &capsulePath);
     Pen capsuleLine(rgba(222, 185, 123, 66), 1.0f);
     g.DrawPath(&capsuleLine, &capsulePath);
-    uiText(g, L"v1.4.0", 13.0f, FontStyleBold, rgba(230, 197, 137), 934.0f, 36.0f, 82.0f, 28.0f, StringAlignmentCenter);
+    uiText(g, kUiVersion, 13.0f, FontStyleBold, rgba(230, 197, 137), capsule.X, capsule.Y, capsule.Width, capsule.Height, StringAlignmentCenter);
 
     if (ui.hoverWinClose) {
         SolidBrush closeHover(rgba(255, 244, 226, 20));
@@ -1059,7 +1192,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     g.DrawLine(&closePen, kWinCloseCX - 4.5f, kWinCloseCY - 4.5f, kWinCloseCX + 4.5f, kWinCloseCY + 4.5f);
     g.DrawLine(&closePen, kWinCloseCX + 4.5f, kWinCloseCY - 4.5f, kWinCloseCX - 4.5f, kWinCloseCY + 4.5f);
     Pen headerRule(rgba(236, 210, 164, 26), 1.0f);
-    g.DrawLine(&headerRule, 48.0f, 121.0f, 1072.0f, 121.0f);
+    g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
 
     drawPreview(g, ui);
 
@@ -1068,7 +1201,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     addRoundRect(panel, kControlPanel, 24.0f);
     LinearGradientBrush panelFill(PointF(kControlPanel.X, kControlPanel.Y),
                                   PointF(kControlPanel.X, kControlPanel.Y + kControlPanel.Height),
-                                  rgba(35, 30, 25), rgba(24, 21, 18));
+                                  rgba(32, 27, 23, 240), rgba(21, 19, 17, 230));
     g.FillPath(&panelFill, &panel);
     Pen panelRim(rgba(255, 244, 224, 16), 1.0f);
     g.DrawPath(&panelRim, &panel);
@@ -1080,10 +1213,10 @@ static void drawSettings(Graphics& g, const UiState& ui)
         Pen rule(rgba(255, 245, 226, 15), 1.0f);
         g.DrawLine(&rule, kTrackX0 + 104.0f, top + 11.0f, kTrackX1, top + 11.0f);
     };
-    section(158.0f, L"文字样式");
+    section(148.0f, L"文字样式");
     Pen divider(rgba(255, 245, 226, 15), 1.0f);
-    g.DrawLine(&divider, kTrackX0, 404.0f, kTrackX1, 404.0f);
-    section(422.0f, L"显示位置");
+    g.DrawLine(&divider, kTrackX0, 352.0f, kTrackX1, 352.0f);
+    section(368.0f, L"显示位置");
 
     for (int i = 0; i < kSliderCount; i++) drawSlider(g, ui, i);
 

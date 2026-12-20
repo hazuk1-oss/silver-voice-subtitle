@@ -1,0 +1,7 @@
+#include <winuser.h>
+
+// Embedded settings artwork. Regenerate the JPEGs with tools/make-ui-assets.py.
+#define IDR_UI_BACKDROP 101
+#define IDR_UI_GAME_FRAME 102
+IDR_UI_BACKDROP   RCDATA "assets\\ui_background.jpg"
+IDR_UI_GAME_FRAME RCDATA "assets\\ui_preview.jpg"

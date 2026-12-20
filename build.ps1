@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     Build VoiceSubtitle from source with MinGW-w64 (gcc + g++).
     Output: build\out\VoiceSubtitle\  (ready to copy into UE4SS\Mods)
@@ -46,10 +46,18 @@ $a1 = @(
 if ($LASTEXITCODE -ne 0) { throw "gcc failed with exit code $LASTEXITCODE" }
 
 Write-Host '[2/3] Building overlay.exe + settings.exe (static runtime) ...'
+$windres = Join-Path $GccBin 'windres.exe'
+if (-not (Test-Path -LiteralPath $windres)) { throw "缺少资源编译器: $windres" }
+$buildDir = Join-Path $root 'build'
+New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+$resObj = Join-Path $buildDir 'ui_assets.o'
+& $windres -I (Join-Path $root 'assets') -i (Join-Path $root 'ui_assets.rc') -O coff -o $resObj
+if ($LASTEXITCODE -ne 0) { throw "windres failed with exit code $LASTEXITCODE" }
 $a2 = @(
     '-O2', '-std=c++17', '-municode', '-mwindows', '-static', '-s',
     '-o', (Join-Path $OutDir 'overlay.exe'),
     (Join-Path $src 'overlay.cpp'),
+    $resObj,
     '-luser32', '-lgdiplus', '-lole32', '-lgdi32', '-lshell32'
 )
 & $gxx @a2
