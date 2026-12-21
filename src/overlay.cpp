@@ -7,6 +7,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <winhttp.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <stdint.h>
@@ -20,6 +21,8 @@
 #include <unordered_map>
 #include <vector>
 #include <cmath>
+#include <thread>
+#include <mutex>
 
 using namespace Gdiplus;
 
@@ -733,6 +736,10 @@ static const int kBtnSaveX = 984;
 static const int kBtnSaveW = 180;
 static const int kBtnAtlasX = 620;
 static const int kBtnAtlasW = 124;
+static const int kBtnUpdateX = 430;
+static const int kBtnUpdateY = 538;
+static const int kBtnUpdateW = 156;
+static const int kBtnUpdateH = 44;
 static const REAL kWinCloseCX = 1152.0f;
 static const REAL kWinCloseCY = 50.0f;
 static const REAL kWinCloseR = 18.0f;
@@ -751,6 +758,11 @@ static const int kModalMinW = 148;
 static const int kModalCloseX = 650;
 static const int kModalCloseW = 166;
 static const wchar_t* kUiVersion = L"v1.0.0";
+static const wchar_t* kDefaultUpdateApi =
+    L"https://api.github.com/repos/hazuk1-oss/silver-voice-subtitle/releases/latest";
+static const wchar_t* kReleaseTagBase =
+    L"https://github.com/hazuk1-oss/silver-voice-subtitle/releases/tag/";
+static const UINT kUpdateReadyMessage = WM_APP + 57;
 
 // Voice Atlas layout. The catalogue shows all companions at once, with the two
 // protagonist voice sets kept in their own smaller row below. The detail view
@@ -836,9 +848,25 @@ struct UiState {
     int atlasPressedLang = -1;
     int atlasScroll = 0;
     int atlasMaxScroll = 0;
+    // Latest Release check runs in a background thread after the window opens.
+    // Only a strictly newer published version produces visible UI.
+    bool updateAvailable = false;
+    std::wstring updateVersion;
+    std::wstring updateUrl;
+    bool hoverUpdate = false;
+    bool pressedUpdate = false;
 };
 
 static UiState* g_ui = nullptr;
+
+struct UpdateResult {
+    bool available = false;
+    std::wstring version;
+    std::wstring url;
+};
+
+static std::mutex g_updateMutex;
+static UpdateResult g_updateResult;
 
 // Interface copy follows the selected interface language only. Subtitle text
 // and the language of Voice Atlas entries are separate choices.
@@ -1548,6 +1576,200 @@ static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstri
     }
 }
 
+// ---------------------------------------------------------------------------
+// Latest Release check. Network and JSON work happen off the UI thread; a
+// failed check is deliberately silent and never blocks the settings window.
+// ---------------------------------------------------------------------------
+
+struct WinHttpHandle {
+    HINTERNET h = NULL;
+    ~WinHttpHandle() { if (h) WinHttpCloseHandle(h); }
+};
+
+static bool parseSemverTag(const std::wstring& raw, long long out[3])
+{
+    out[0] = out[1] = out[2] = 0;
+    size_t i = 0;
+    while (i < raw.size() && (raw[i] == L' ' || raw[i] == L'\t')) i++;
+    if (i < raw.size() && (raw[i] == L'v' || raw[i] == L'V')) i++;
+    if (i >= raw.size() || raw[i] < L'0' || raw[i] > L'9') return false;
+    int part = 0;
+    while (i < raw.size() && part < 3) {
+        long long n = 0;
+        int digits = 0;
+        while (i < raw.size() && raw[i] >= L'0' && raw[i] <= L'9') {
+            if (++digits > 9) return false;
+            n = n * 10 + (raw[i] - L'0');
+            i++;
+        }
+        out[part++] = n;
+        if (i >= raw.size()) break;
+        if (raw[i] == L'.') {
+            i++;
+            if (part >= 3 || i >= raw.size()) return false;
+            continue;
+        }
+        if (raw[i] == L'-' || raw[i] == L'+') break;
+        while (i < raw.size() && (raw[i] == L' ' || raw[i] == L'\t' || raw[i] == L'\r' || raw[i] == L'\n')) i++;
+        if (i < raw.size()) return false;
+    }
+    return part >= 1;
+}
+
+static bool isNewerReleaseTag(const std::wstring& remote, const std::wstring& local)
+{
+    long long a[3], b[3];
+    if (!parseSemverTag(remote, a) || !parseSemverTag(local, b)) return false;
+    for (int i = 0; i < 3; i++) {
+        if (a[i] != b[i]) return a[i] > b[i];
+    }
+    return false;
+}
+
+static bool jsonStringAfter(const std::string& body, const char* key, std::string& out)
+{
+    std::string needle = std::string("\"") + key + "\"";
+    size_t p = body.find(needle);
+    if (p == std::string::npos) return false;
+    p += needle.size();
+    while (p < body.size() && (body[p] == ' ' || body[p] == '\t' || body[p] == '\r' || body[p] == '\n')) p++;
+    if (p >= body.size() || body[p] != ':') return false;
+    p++;
+    while (p < body.size() && (body[p] == ' ' || body[p] == '\t' || body[p] == '\r' || body[p] == '\n')) p++;
+    if (p >= body.size() || body[p] != '"') return false;
+    p++;
+    out.clear();
+    while (p < body.size()) {
+        unsigned char c = (unsigned char)body[p++];
+        if (c == '"') return true;
+        if (c == '\\') {
+            if (p >= body.size()) return false;
+            unsigned char e = (unsigned char)body[p++];
+            if (e == 'u') {
+                if (p + 4 > body.size()) return false;
+                unsigned code = 0;
+                for (int i = 0; i < 4; i++) {
+                    char h = body[p++];
+                    code <<= 4;
+                    if (h >= '0' && h <= '9') code |= (unsigned)(h - '0');
+                    else if (h >= 'a' && h <= 'f') code |= (unsigned)(h - 'a' + 10);
+                    else if (h >= 'A' && h <= 'F') code |= (unsigned)(h - 'A' + 10);
+                    else return false;
+                }
+                if (code < 0x80) out.push_back((char)code);
+                else if (code < 0x800) {
+                    out.push_back((char)(0xC0 | (code >> 6)));
+                    out.push_back((char)(0x80 | (code & 0x3F)));
+                } else {
+                    out.push_back((char)(0xE0 | (code >> 12)));
+                    out.push_back((char)(0x80 | ((code >> 6) & 0x3F)));
+                    out.push_back((char)(0x80 | (code & 0x3F)));
+                }
+            } else {
+                out.push_back((char)e);
+            }
+        } else {
+            out.push_back((char)c);
+        }
+    }
+    return false;
+}
+
+static UpdateResult queryLatestRelease()
+{
+    UpdateResult result;
+    wchar_t apiUrl[1024] = { 0 };
+    wcscpy_s(apiUrl, kDefaultUpdateApi);
+    DWORD envLen = GetEnvironmentVariableW(L"SILVERVOICE_UPDATE_API", apiUrl, 1024);
+    if (envLen == 0 || envLen >= 1024) wcscpy_s(apiUrl, kDefaultUpdateApi);
+
+    wchar_t host[256] = { 0 };
+    wchar_t path[1024] = { 0 };
+    URL_COMPONENTS uc = {};
+    uc.dwStructSize = sizeof(uc);
+    uc.lpszHostName = host;
+    uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = path;
+    uc.dwUrlPathLength = 1024;
+    if (!WinHttpCrackUrl(apiUrl, 0, 0, &uc)) return result;
+    bool https = uc.nScheme == INTERNET_SCHEME_HTTPS;
+    if (!https && uc.nScheme != INTERNET_SCHEME_HTTP) return result;
+
+    bool localTest = _wcsicmp(host, L"127.0.0.1") == 0 || _wcsicmp(host, L"localhost") == 0;
+    WinHttpHandle session, connect, request;
+    DWORD access = localTest ? WINHTTP_ACCESS_TYPE_NO_PROXY : (DWORD)4; // 4 = automatic proxy
+    session.h = WinHttpOpen(L"SilverVoice-Subtitle/1.0", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session.h) session.h = WinHttpOpen(L"SilverVoice-Subtitle/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session.h) return result;
+    WinHttpSetTimeouts(session.h, 1500, 2500, 2500, 3500);
+    connect.h = WinHttpConnect(session.h, host, uc.nPort, 0);
+    if (!connect.h) return result;
+    request.h = WinHttpOpenRequest(connect.h, L"GET", path, NULL, WINHTTP_NO_REFERER,
+                                   WINHTTP_DEFAULT_ACCEPT_TYPES, https ? WINHTTP_FLAG_SECURE : 0);
+    if (!request.h) return result;
+    const wchar_t* headers = L"Accept: application/vnd.github+json\r\n"
+                             L"User-Agent: SilverVoice-Subtitle\r\n"
+                             L"X-GitHub-Api-Version: 2022-11-28\r\n"
+                             L"Accept-Encoding: identity\r\n";
+    if (!WinHttpAddRequestHeaders(request.h, headers, (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)) return result;
+    if (!WinHttpSendRequest(request.h, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) return result;
+    if (!WinHttpReceiveResponse(request.h, NULL)) return result;
+    DWORD status = 0, statusSize = sizeof(status);
+    if (!WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX)) return result;
+    if (status != 200) return result;
+
+    std::string body;
+    for (;;) {
+        DWORD avail = 0;
+        if (!WinHttpQueryDataAvailable(request.h, &avail) || avail == 0) break;
+        if (avail > 256 * 1024 || body.size() + avail > 256 * 1024) return result;
+        std::string chunk((size_t)avail, '\0');
+        DWORD got = 0;
+        if (!WinHttpReadData(request.h, &chunk[0], avail, &got) || got == 0) break;
+        body.append(chunk.data(), (size_t)got);
+    }
+    std::string tagUtf8;
+    if (!jsonStringAfter(body, "tag_name", tagUtf8)) return result;
+    std::wstring tag = utf8ToWide(tagUtf8);
+    if (!isNewerReleaseTag(tag, kUiVersion)) return result;
+    std::wstring display = tag;
+    if (!display.empty() && display[0] != L'v' && display[0] != L'V') display = L"v" + display;
+    result.available = true;
+    result.version = display;
+    result.url = std::wstring(kReleaseTagBase) + display;
+    return result;
+}
+
+static bool updateNoticeActive(const UiState& ui)
+{
+    if (!ui.updateAvailable || ui.dirty) return false;
+    ULONGLONG now = GetTickCount64();
+    bool transient = (ui.feedback == 1 || ui.feedback == 2) && now < ui.feedbackUntil;
+    return !transient;
+}
+
+static bool hitUpdateButton(const UiState& ui, REAL x, REAL y)
+{
+    return updateNoticeActive(ui) &&
+           x >= (REAL)kBtnUpdateX - 2.0f && x <= (REAL)(kBtnUpdateX + kBtnUpdateW) + 2.0f &&
+           y >= (REAL)kBtnUpdateY - 3.0f && y <= (REAL)(kBtnUpdateY + kBtnUpdateH) + 3.0f;
+}
+
+static void openReleasePage(HWND hwnd, const UiState& ui)
+{
+    HINSTANCE r = ShellExecuteW(hwnd, L"open", ui.updateUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
+    if ((INT_PTR)r <= 32) {
+        MessageBoxW(hwnd,
+                    T(L"无法自动打开浏览器。\n请前往 GitHub 仓库的 Releases 页面手动下载新版本。",
+                      L"ブラウザーを起動できませんでした。\nGitHub リポジトリーの Releases ページから手動で最新版をダウンロードしてください。",
+                      L"Could not open your browser.\nOpen the Releases page on GitHub and download the new version manually.",
+                      L"브라우저를 열 수 없습니다.\nGitHub 저장소의 Releases 페이지에서 새 버전을 직접 받아 주세요."),
+                    T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"),
+                    MB_OK | MB_ICONERROR);
+    }
+}
+
 static void drawModal(Graphics& g, const UiState& ui)
 {
     // Scrim keeps the dialog unmistakably modal while letting the artwork show
@@ -1959,7 +2181,20 @@ static void drawSettings(Graphics& g, const UiState& ui)
 
     // Status is a single quiet lamp plus one line of copy.
     const REAL dotY = kBtnY + kBtnH * 0.5f;
-    if (savedNow) {
+    if (updateNoticeActive(ui)) {
+        SolidBrush dot(rgba(196, 128, 47));
+        g.FillEllipse(&dot, 50.0f, dotY - 5.0f, 10.0f, 10.0f);
+        std::wstring notice;
+        if (ui.s.uiLang == "ja") notice = L"新バージョン  " + ui.updateVersion + L"  が公開されました";
+        else if (ui.s.uiLang == "en") notice = L"Update available  ·  " + ui.updateVersion;
+        else if (ui.s.uiLang == "ko") notice = L"새 버전  " + ui.updateVersion + L"  배포됨";
+        else notice = L"发现新版本  " + ui.updateVersion;
+        uiText(g, notice, 14.2f, FontStyleBold, rgba(112, 67, 26, 252),
+               68.0f, kBtnY, 350.0f, (REAL)kBtnH);
+        drawButton(g, kBtnUpdateX, kBtnUpdateY, kBtnUpdateW, kBtnUpdateH,
+                   T(L"打开下载页", L"ダウンロードページ", L"Download page", L"다운로드 페이지"), 3,
+                   ui.hoverUpdate, ui.pressedUpdate);
+    } else if (savedNow) {
         SolidBrush dot(rgba(43, 113, 81));
         g.FillEllipse(&dot, 50.0f, dotY - 8.0f, 16.0f, 16.0f);
         Pen tick(rgba(255, 252, 240), 2.0f);
@@ -2710,6 +2945,8 @@ static void openConfirmClose(UiState& ui, HWND hwnd)
     ui.hoverDisplay = -1;
     ui.hoverUiLang = -1;
     ui.hoverWinClose = false;
+    ui.hoverUpdate = false;
+    ui.pressedUpdate = false;
     clearAtlasHover(ui);
     clearAtlasPressed(ui);
     InvalidateRect(hwnd, NULL, FALSE);
@@ -2726,6 +2963,7 @@ static void dismissConfirmClose(UiState& ui)
     ui.hoverDisplay = -1;
     ui.hoverUiLang = -1;
     ui.hoverWinClose = false;
+    ui.hoverUpdate = false;
     clearAtlasHover(ui);
 }
 
@@ -2766,13 +3004,15 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
     int hl = hitLangChip(x, y);
     int hd = hitDisplayChip(x, y);
     int hu = hitUiLangChip(x, y);
+    bool hup = hitUpdateButton(ui, x, y);
     bool hc = hitWinClose(x, y);
-    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hd != ui.hoverDisplay || hu != ui.hoverUiLang || hc != ui.hoverWinClose) {
+    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hd != ui.hoverDisplay || hu != ui.hoverUiLang || hup != ui.hoverUpdate || hc != ui.hoverWinClose) {
         ui.hoverButton = hb;
         ui.hoverSlider = hs;
         ui.hoverLang = hl;
         ui.hoverDisplay = hd;
         ui.hoverUiLang = hu;
+        ui.hoverUpdate = hup;
         ui.hoverWinClose = hc;
         InvalidateRect(hwnd, NULL, FALSE);
     }
@@ -2794,6 +3034,20 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 }
             }
             return 0;
+        case kUpdateReadyMessage: {
+            UpdateResult r;
+            {
+                std::lock_guard<std::mutex> lock(g_updateMutex);
+                r = g_updateResult;
+            }
+            if (r.available) {
+                ui.updateAvailable = true;
+                ui.updateVersion = r.version;
+                ui.updateUrl = r.url;
+            }
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
         case WM_NCHITTEST: {
             POINT p;
             GetCursorPos(&p);
@@ -2912,6 +3166,13 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if (hitUpdateButton(ui, (REAL)p.x, (REAL)p.y)) {
+                ui.pressedUpdate = true;
+                ui.hoverUpdate = true;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             int btn = -1;
             if (hitButton(ui, (REAL)p.x, (REAL)p.y, btn)) {
                 ui.pressedButton = btn;
@@ -2948,13 +3209,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
-            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverUiLang != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverUiLang != -1 || ui.hoverUpdate || ui.hoverWinClose || ui.hoverModal != -1 ||
                 ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit || ui.atlasHoverLang != -1) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
                 ui.hoverDisplay = -1;
                 ui.hoverUiLang = -1;
+                ui.hoverUpdate = false;
                 ui.hoverWinClose = false;
                 ui.hoverModal = -1;
                 clearAtlasHover(ui);
@@ -2996,6 +3258,15 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     ui.atlasScroll = 0;
                     ui.feedback = 0;
                 }
+                updateHover(ui, hwnd, (REAL)up.x, (REAL)up.y);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (ui.pressedUpdate) {
+                bool wasPressed = ui.pressedUpdate;
+                ui.pressedUpdate = false;
+                ReleaseCapture();
+                if (wasPressed && hitUpdateButton(ui, (REAL)up.x, (REAL)up.y)) openReleasePage(hwnd, ui);
                 updateHover(ui, hwnd, (REAL)up.x, (REAL)up.y);
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
@@ -3108,13 +3379,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         }
         case WM_CAPTURECHANGED:
-            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedUiLang >= 0 || ui.pressedModal >= 0 ||
+            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedUiLang >= 0 || ui.pressedUpdate || ui.pressedModal >= 0 ||
                 ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit || ui.atlasPressedLang >= 0) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
                 ui.pressedLang = -1;
                 ui.pressedDisplay = -1;
                 ui.pressedUiLang = -1;
+                ui.pressedUpdate = false;
                 ui.pressedModal = -1;
                 clearAtlasPressed(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -3152,7 +3424,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     return TRUE;
                 }
                 int b;
-                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitDisplayChip(x, y) >= 0 || hitUiLangChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
+                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitDisplayChip(x, y) >= 0 || hitUiLangChip(x, y) >= 0 || hitUpdateButton(ui, x, y) || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
                     SetCursor(LoadCursorW(NULL, IDC_HAND));
                     return TRUE;
                 }
@@ -3235,6 +3507,10 @@ static int runSettings(HINSTANCE hInst)
     ui.saved = loadSettings(config_path());
     ui.s = ui.saved;
     loadVoiceAtlas();
+    {
+        std::lock_guard<std::mutex> lock(g_updateMutex);
+        g_updateResult = UpdateResult();
+    }
     g_ui = &ui;
 
     // Scale the whole panel for high-DPI displays, but never larger than the
@@ -3275,12 +3551,21 @@ static int runSettings(HINSTANCE hInst)
     }
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
+    std::thread updateThread([hwnd]() {
+        UpdateResult r = queryLatestRelease();
+        {
+            std::lock_guard<std::mutex> lock(g_updateMutex);
+            g_updateResult = r;
+        }
+        PostMessageW(hwnd, kUpdateReadyMessage, 0, 0);
+    });
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (updateThread.joinable()) updateThread.join();
     g_ui = nullptr;
     return 0;
 }

@@ -58,7 +58,7 @@ $a2 = @(
     '-o', (Join-Path $OutDir 'overlay.exe'),
     (Join-Path $src 'overlay.cpp'),
     $resObj,
-    '-luser32', '-lgdiplus', '-lole32', '-lgdi32', '-lshell32'
+    '-luser32', '-lgdiplus', '-lole32', '-lgdi32', '-lshell32', '-lwinhttp'
 )
 & $gxx @a2
 if ($LASTEXITCODE -ne 0) { throw "g++ failed with exit code $LASTEXITCODE" }

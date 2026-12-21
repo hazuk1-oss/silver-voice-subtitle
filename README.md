@@ -36,6 +36,7 @@
    - 第三行「Language」：选择设置小窗自己的界面语言。点选后立即切换。
    - 右侧五条滑杆：调字号、描边、背景暗化和字幕位置，左边实时预览。改完点右下角 **「保存并应用」** 才会写入设置并更新游戏字幕。
    - 左下角 **「语音图鉴」**：点击进入图鉴。图鉴顶部「图鉴文本」可以切换中 / 日 / 英 / 韩文本；点一个角色卡片查看它的分类和台词；图鉴底部「修改字幕文件」会用记事本打开 `subs.tsv`，改完保存后重新开启游戏生效。
+   - 设置窗打开后会在后台检查一次 GitHub 上的最新版本。如果线上版本比本地新，左下角会显示「发现新版本 v1.0.1」这样的提示和 **「打开下载页」** 按钮；点按钮只会用浏览器打开 GitHub 发布页，不会自动下载、解压或替换本地文件。当前已是最新、检查失败或离线时不显示提示，其他功能不受影响。
 4. 设置小窗右下角「关闭」会询问关闭或最小化；最小化只是把设置窗收进任务栏，游戏和字幕仍在运行。要卸载 mod，请先退出游戏，再按下方「卸载」操作。
 
 ### English quick start
@@ -72,6 +73,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
    - **Language** (the third row) changes the settings window's own display language. The four buttons are always written as 中文 / 日本語 / English / 한국어, and selecting one redraws the window immediately.
    - The five sliders on the right adjust text size, outline, background dim, horizontal position and vertical position; the left pane previews the result. Click **Save & apply** at the bottom right to write the settings and apply them to the game. **Reset** restores the defaults; **Close** asks whether to close or minimize.
    - Click **Voice Atlas** at the bottom left to browse all collected lines. Use the **Atlas text** buttons at the top of the atlas to switch between ZH / JA / EN / KO text; click a character card to see its categories and lines. The **Edit file** button at the bottom opens the active `subs.tsv` in Notepad. Save your edits and restart the game for in-game subtitles to reload them; reopen the settings window for the atlas to pick up edited ZH lines.
+   - Each time the settings window opens, it checks GitHub in the background for a newer release. When the latest published version is newer than the local one, the bottom left shows a notice such as `Update available · v1.0.1` and an **Open download page** button. Clicking it only opens the release page in your browser; it never downloads, extracts or replaces files automatically. If the version is current, older, or the check fails or is offline, no notice appears and everything else works as usual.
 4. To uninstall, close the game and run `uninstall.ps1` as described below. For troubleshooting, start with `vsub_status.txt` in the installed mod folder.
 
 ![字幕样式预览：屏幕下方的白色文字，带细描边和柔和阴影，没有背景框](docs/preview.png)
@@ -87,7 +89,8 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 - 设置小窗内置只读的「语音图鉴」：列出实际收录的 19 位同行者，以及分为女声、男声两组的主角侦探；点进任一角色可按七类语音浏览全部已收录台词，重复的同一句只显示一次。图鉴支持中、日、英、韩四种文本显示，顶部的「图鉴文本」按钮可随时切换。
 - 图鉴底部提供「修改字幕文件」按钮，用系统记事本打开 mod 实际加载的 `subs.tsv`；手工修改听译字幕并保存，重新开启游戏后生效，重新打开设置小窗后图鉴同步 `zh` 行的听译文本。
 - 设置保存后，已经运行的字幕层会在约 0.2 秒内实时换样式和位置，不用重启游戏；字幕层保持鼠标穿透。
-- 纯本地运行，不联网、不上传数据；设置小窗只内嵌一张游戏实机截图和一张未虚化的角色插画作界面背景，不包含游戏音频、模型、字体或可执行文件本体。
+- 打开设置小窗时会检查更新；其余运行过程不联网、不上传数据。检查只读取本仓库 GitHub Release 的公开版本标签，不携带账号、配置或遥测；离线、超时或接口异常时静默忽略。设置小窗只内嵌一张游戏实机截图和一张未虚化的角色插画作界面背景，不包含游戏音频、模型、字体或可执行文件本体。
+- 更新提示只负责告知与打开 Release 页面，不自动下载或覆盖本地 mod；版本比较按 `主.次.修订` 数字进行，当前构建标识为 `v1.0.0`，只有线上标签更大时才提示。检查在每次设置小窗启动时后台执行一次，关闭设置窗即停止，不常驻、不启动额外进程。
 
 当前字幕表包含 3820 条「语音语言 + 事件 + 实际录音」映射，覆盖 19 位同行者与主角侦探的女声、男声两组声线，共 21 个角色语音编号组：日语、中文、英语、韩语各 955 条。四种语音包共用同一套 Wwise 事件编号和 Sound 对象编号，只是每种语言的录音文件编号不同；听译校订以中配录音为基准，按同一 Sound 对象对应到各语言的实际录音，再复用到日配、英配、韩配，作为各配置的听译中文字幕与缺失官方文本时的回退。实际可显示范围取决于每条语音能否被引擎确认。
 
@@ -100,6 +103,8 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 ![界面语言切到日文后的设置小窗：标题、滑杆说明、提示和按钮都显示日文；第三行标签保持 Language，四个按钮仍以各自语言书写，其中「日本語」被选中；字幕语言仍单独选中英文，左侧预览保持官方英文字幕](docs/interface-language-ja.png)
 
 ![界面语言切到韩文后的设置小窗：标题、滑杆说明、提示和按钮都显示韩文；字幕语言保持中文，左侧预览显示中文听译示例](docs/interface-language-ko.png)
+
+![检测到较新版本时的设置小窗：左下角保留橙点状态提示，显示「发现新版本 v1.0.1」和「打开下载页」按钮；图中版本号为本地模拟的更新提示示例](docs/update-available.png)
 
 ## 调整字幕样式与位置
 
@@ -149,6 +154,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 - 只显示引擎明确报告「正在播放哪条录音」或「确认正在发声」的语音。引擎始终不返回播放信息的语音不会显示；宁可漏一条，也不猜一句不该出现的台词。
 - 不包含剧情过场、菜单语音试听、其他角色剧情对白；游戏原生已有的字幕保持原样。
 - 默认样式模仿原生白色正文字幕，不显示黄色说话人名字。字幕表不含可靠的显示名，强行添加可能叫错人。可读性滑杆只调节字号、描边和背景暗化，不改变这一点。
+- 更新检查依赖 GitHub Releases 的最新发布标签，离线、被网络环境拦截或发布页不可达时不会提示；它不会自动更新，后续版本发布后仍需手动下载新包并按安装步骤覆盖。如果点「打开下载页」时系统没有可用的默认浏览器，会弹窗提示，设置不受影响。
 - mod 通过 UE4SS 在游戏进程内加载原生 DLL，并只给 Wwise `PostEvent` 的位置查询标志加位，不修改游戏原始资源文件；安装脚本只新增 mod 目录并在 `mods.txt` 登记加载项。它仍可能与游戏更新或反作弊策略冲突，使用风险自担；请先备份存档与 `mods.txt`。
 
 ## 环境要求
