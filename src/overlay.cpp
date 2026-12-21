@@ -804,6 +804,20 @@ static const int kAtlasEditX = 982;
 static const int kAtlasEditY = 570;
 static const int kAtlasEditW = 156;
 static const int kAtlasEditH = 36;
+// Language chooser shown before opening one of the four editable text files.
+static const REAL kEditModalX = 220.0f;
+static const REAL kEditModalY = 98.0f;
+static const REAL kEditModalW = 760.0f;
+static const REAL kEditModalH = 420.0f;
+static const int kEditLangBtnX0 = 294;
+static const int kEditLangBtnY = 382;
+static const int kEditLangBtnW = 144;
+static const int kEditLangBtnH = 46;
+static const int kEditLangBtnGap = 12;
+static const int kEditCancelX = 544;
+static const int kEditCancelY = 440;
+static const int kEditCancelW = 112;
+static const int kEditCancelH = 36;
 
 struct UiState {
     SubtitleSettings s;
@@ -846,6 +860,11 @@ struct UiState {
     std::string atlasLang = "zh";
     int atlasHoverLang = -1;
     int atlasPressedLang = -1;
+    bool editDialog = false;
+    int hoverEditLang = -1;
+    int pressedEditLang = -1;
+    bool hoverEditCancel = false;
+    bool pressedEditCancel = false;
     int atlasScroll = 0;
     int atlasMaxScroll = 0;
     // Latest Release check runs in a background thread after the window opens.
@@ -1120,8 +1139,8 @@ struct AtlasCategory {
     std::wstring key;
     std::wstring label;  // Chinese fallback, also compatible with older TSV files
     std::array<std::vector<std::wstring>, 4> lines;  // zh, ja, en, ko
-    // Chinese-dub media id for each raw row; cleared after edits are merged.
-    std::vector<std::wstring> lineKeys;
+    // Stable line ids used to join the atlas metadata with texts\*.tsv.
+    std::vector<std::wstring> lineIds;
 };
 
 struct AtlasChar {
@@ -1236,7 +1255,6 @@ static const wchar_t* atlasCategoryLabel(const std::wstring& key, int lang)
 }
 
 static std::vector<AtlasChar> g_atlas;
-static bool g_atlasTried = false;
 
 static std::wstring utf8ToWide(const std::string& s)
 {
@@ -1248,19 +1266,18 @@ static std::wstring utf8ToWide(const std::string& s)
     return out;
 }
 
-// A player may edit subs.tsv by hand. Every generated atlas row remembers
-// which zh recording it corresponds to, so a corrected zh line also shows up
-// in the atlas the next time this settings window starts.
-static std::unordered_map<std::wstring, std::wstring> loadZhSubtitleEdits()
+// Load one of the four standalone editable text files (texts\zh.tsv etc.).
+// Empty official translations are omitted here and fall back to Chinese later.
+static bool loadAtlasTextFile(int lang, std::unordered_map<std::wstring, std::wstring>& out)
 {
-    std::unordered_map<std::wstring, std::wstring> edits;
-    std::wstring path = module_dir() + L"\\subs.tsv";
+    static const wchar_t* const names[4] = { L"zh", L"ja", L"en", L"ko" };
+    std::wstring path = module_dir() + L"\\texts\\" + names[lang] + L".tsv";
     FILE* f = _wfopen(path.c_str(), L"rb");
-    if (!f) return edits;
+    if (!f) return false;
     fseek(f, 0, SEEK_END);
     long size = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (size <= 0 || size > 16 * 1024 * 1024) { fclose(f); return edits; }
+    if (size <= 0 || size > 16 * 1024 * 1024) { fclose(f); return false; }
     std::string raw((size_t)size, '\0');
     size_t got = fread(&raw[0], 1, (size_t)size, f);
     fclose(f);
@@ -1285,17 +1302,17 @@ static std::unordered_map<std::wstring, std::wstring> loadZhSubtitleEdits()
             col.push_back(line.substr(p, tab - p));
             p = tab + 1;
         }
-        if (col.size() >= 5 && col[0] == "zh" && !col[2].empty() && !col[4].empty()) {
-            edits[utf8ToWide(col[2])] = utf8ToWide(col[4]);
+        if (col.size() >= 2 && !col[0].empty() && !col[1].empty()) {
+            std::wstring text = utf8ToWide(col[1]);
+            if (!text.empty()) out[utf8ToWide(col[0])] = text;
         }
     }
-    return edits;
+    return true;
 }
 
 static bool loadVoiceAtlas()
 {
-    if (g_atlasTried) return !g_atlas.empty();
-    g_atlasTried = true;
+    g_atlas.clear();
     std::wstring path = module_dir() + L"\\voice_atlas.tsv";
     FILE* f = _wfopen(path.c_str(), L"rb");
     if (!f) return false;
@@ -1354,41 +1371,36 @@ static bool loadVoiceAtlas()
             ch->cats.push_back(cat);
         }
         ch->recordings++;
-        std::wstring wtxt = utf8ToWide(col[6]);
         AtlasCategory& cat = ch->cats.back();
-        cat.lines[0].push_back(wtxt);
-        // cols 9-12 are official ja/en/ko text plus source. Keep compatibility
-        // with older 8-column atlases by falling back to the zh line.
-        if (col.size() >= 11) {
-            cat.lines[1].push_back(utf8ToWide(col[8]));
-            cat.lines[2].push_back(utf8ToWide(col[9]));
-            cat.lines[3].push_back(utf8ToWide(col[10]));
-        } else {
-            cat.lines[1].push_back(wtxt);
-            cat.lines[2].push_back(wtxt);
-            cat.lines[3].push_back(wtxt);
-        }
-        ch->cats.back().lineKeys.push_back(col.size() >= 8 ? utf8ToWide(col[7]) : std::wstring());
+        cat.lineIds.push_back(utf8ToWide(col[6]));
     }
-    // Bring in the player's zh text edits, then collapse identical entries.
-    // Keeping raw rows until now avoids leaving a stale duplicate behind.
-    std::unordered_map<std::wstring, std::wstring> edits = loadZhSubtitleEdits();
+    // Read the four language files fresh every time the atlas is opened, so
+    // edits saved by the player show up without regenerating metadata.
+    std::array<std::unordered_map<std::wstring, std::wstring>, 4> texts;
+    for (int lang = 0; lang < 4; lang++) loadAtlasTextFile(lang, texts[lang]);
+
+    // Official ja/en/ko fall back to the reviewed zh line when absent or empty.
+    // Identical displayed texts are collapsed within each category/language.
     for (size_t ci = 0; ci < g_atlas.size(); ci++) {
         for (size_t ki = 0; ki < g_atlas[ci].cats.size(); ki++) {
             AtlasCategory& cat = g_atlas[ci].cats[ki];
             for (int lang = 0; lang < 4; lang++) {
                 std::vector<std::wstring> merged;
-                for (size_t li = 0; li < cat.lines[lang].size(); li++) {
-                    std::wstring wtxt = cat.lines[lang][li];
-                    if (lang == 0 && li < cat.lineKeys.size() && !cat.lineKeys[li].empty()) {
-                        auto it = edits.find(cat.lineKeys[li]);
-                        if (it != edits.end()) wtxt = it->second;
+                for (size_t li = 0; li < cat.lineIds.size(); li++) {
+                    const std::wstring& id = cat.lineIds[li];
+                    std::wstring wtxt;
+                    auto it = texts[lang].find(id);
+                    if (it != texts[lang].end()) wtxt = it->second;
+                    if (wtxt.empty() && lang != 0) {
+                        auto zhit = texts[0].find(id);
+                        if (zhit != texts[0].end()) wtxt = zhit->second;
                     }
-                    if (std::find(merged.begin(), merged.end(), wtxt) == merged.end()) merged.push_back(wtxt);
+                    if (!wtxt.empty() && std::find(merged.begin(), merged.end(), wtxt) == merged.end())
+                        merged.push_back(wtxt);
                 }
                 cat.lines[lang].swap(merged);
             }
-            cat.lineKeys.clear();
+            cat.lineIds.clear();
         }
     }
     return !g_atlas.empty();
@@ -1822,6 +1834,104 @@ static void drawModal(Graphics& g, const UiState& ui)
                ui.hoverModal == 1, ui.pressedModal == 1);
     drawButton(g, kModalCloseX, kModalBtnY, kModalCloseW, kModalBtnH, T(L"关闭应用", L"アプリを終了", L"Close app", L"앱 닫기"), 2,
                ui.hoverModal == 2, ui.pressedModal == 2);
+}
+
+static void drawEditDialog(Graphics& g, const UiState& ui)
+{
+    SolidBrush scrim(rgba(39, 27, 22, 126));
+    g.FillRectangle(&scrim, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
+
+    const RectF card(kEditModalX, kEditModalY, kEditModalW, kEditModalH);
+    GraphicsPath shadowPath;
+    addRoundRect(shadowPath, RectF(card.X, card.Y + 10.0f, card.Width, card.Height), 26.0f);
+    SolidBrush shadow(rgba(45, 26, 18, 90));
+    g.FillPath(&shadow, &shadowPath);
+    GraphicsPath cardPath;
+    addRoundRect(cardPath, card, 24.0f);
+    LinearGradientBrush fill(PointF(card.X, card.Y), PointF(card.X, card.Y + card.Height),
+                             rgba(255, 252, 247, 254), rgba(252, 243, 231, 254));
+    g.FillPath(&fill, &cardPath);
+    Pen rim(rgba(255, 255, 255, 232), 1.4f);
+    g.DrawPath(&rim, &cardPath);
+
+    const REAL cx = card.X + card.Width * 0.5f;
+    SolidBrush medallion(rgba(244, 220, 176, 212));
+    g.FillEllipse(&medallion, cx - 22.0f, card.Y + 18.0f, 44.0f, 44.0f);
+    Pen medallionRim(rgba(154, 99, 45, 174), 1.4f);
+    g.DrawEllipse(&medallionRim, cx - 22.0f, card.Y + 18.0f, 44.0f, 44.0f);
+    uiText(g, L"i", 23.0f, FontStyleBold, rgba(106, 63, 27),
+           cx - 22.0f, card.Y + 17.0f, 44.0f, 44.0f, StringAlignmentCenter, uiSerifFamily());
+
+    uiText(g, T(L"修改字幕文件", L"字幕ファイルを編集", L"Edit Subtitle File", L"자막 파일 수정"),
+           25.0f, FontStyleBold, rgba(42, 29, 23), card.X, card.Y + 66.0f, card.Width, 38.0f,
+           StringAlignmentCenter, uiSerifFamily());
+    uiText(g, T(L"选择要修改哪一国语言的文本文件（位于 texts 文件夹）。",
+                L"編集するテキストファイルの言語を選んでください（texts フォルダー内）。",
+                L"Choose the language text file to edit. Files are in the texts folder.",
+                L"수정할 텍스트 파일의 언어를 선택하세요. 파일은 texts 폴더에 있습니다."),
+           14.0f, FontStyleRegular, rgba(78, 53, 37, 242),
+           card.X + 24.0f, card.Y + 108.0f, card.Width - 48.0f, 24.0f, StringAlignmentCenter);
+
+    const RectF warn(card.X + 32.0f, card.Y + 142.0f, card.Width - 64.0f, 126.0f);
+    GraphicsPath warnPath;
+    addRoundRect(warnPath, warn, 16.0f);
+    SolidBrush warnFill(rgba(255, 241, 218, 222));
+    g.FillPath(&warnFill, &warnPath);
+    Pen warnRim(rgba(170, 112, 58, 78), 1.0f);
+    g.DrawPath(&warnRim, &warnPath);
+
+    const std::string& lang = ui.s.uiLang;
+    const REAL bodySize = lang == "zh" ? 14.3f : (lang == "ja" ? 13.5f : 13.2f);
+    const REAL tx = warn.X + 22.0f;
+    const REAL ty = warn.Y + 10.0f;
+    for (int i = 0; i < 4; i++) {
+        const wchar_t* line = L"";
+        if (lang == "ja") {
+            static const wchar_t* const lines[4] = {
+                L"字幕に誤りがあれば、誤った文と正しい内容を私まで報告してください。",
+                L"私がまとめて直すので、今後の更新でもローカルの修正と衝突しません。",
+                L"報告せずご自身で直す場合は、先にテキストファイルをバックアップしてください。",
+                L"次回の更新後は、修正した文をご自身でもう一度反映してください。"
+            };
+            line = lines[i];
+        } else if (lang == "en") {
+            static const wchar_t* const lines[4] = {
+                L"Found a subtitle mistake? Please report the wrong line and correct wording to me.",
+                L"I will fix it for everyone, so future updates will not conflict with your local edits.",
+                L"If you would rather edit the file yourself, back up the text file first.",
+                L"When the texts are updated later, you will need to reapply your changes."
+            };
+            line = lines[i];
+        } else if (lang == "ko") {
+            static const wchar_t* const lines[4] = {
+                L"자막에 오류를 발견하면 잘못된 문장과 올바른 내용을 정리해 보고서로 보내 주세요.",
+                L"제가 한꺼번에 수정하므로 이후 업데이트 때 로컬 수정 내용과 충돌하지 않습니다.",
+                L"보고서를 보내지 않고 직접 수정하려면 먼저 해당 텍스트 파일을 백업해 주세요.",
+                L"나중에 텍스트가 업데이트되면 수정한 문장을 직접 다시 반영해야 합니다."
+            };
+            line = lines[i];
+        } else {
+            static const wchar_t* const lines[4] = {
+                L"如果发现字幕有错，建议把错句和正确写法整理成报告发给我，由我统一修改。",
+                L"这样在后续更新中，不会与您在本地的修改起冲突。",
+                L"如果选择自行修改、不上报，请先备份对应的文本文件。",
+                L"下次更新文本时，需要自己把改过的句子再填回去。"
+            };
+            line = lines[i];
+        }
+        uiText(g, line, bodySize, FontStyleRegular, i < 2 ? rgba(72, 48, 34, 248) : rgba(118, 69, 33, 248),
+               tx, ty + (REAL)i * 26.0f, warn.Width - 44.0f, 22.0f);
+    }
+
+    static const wchar_t* const langLabels[4] = { L"中文", L"日本語", L"English", L"한국어" };
+    for (int i = 0; i < 4; i++) {
+        int bx = kEditLangBtnX0 + i * (kEditLangBtnW + kEditLangBtnGap);
+        drawButton(g, bx, kEditLangBtnY, kEditLangBtnW, kEditLangBtnH, langLabels[i], 3,
+                   ui.hoverEditLang == i, ui.pressedEditLang == i);
+    }
+    drawButton(g, kEditCancelX, kEditCancelY, kEditCancelW, kEditCancelH,
+               T(L"取消", L"キャンセル", L"Cancel", L"취소"), 0,
+               ui.hoverEditCancel, ui.pressedEditCancel);
 }
 
 // Last-resort look if the embedded artwork is ever missing from a custom build:
@@ -2444,10 +2554,10 @@ static void drawAtlasNotice(Graphics& g, const UiState& ui)
                 L"Chinese subtitles are AI-transcribed and reviewed; JA / EN / KO use official game text.",
                 L"중국어 자막은 AI 청취 교정본이며, 일·영·한 자막은 게임 공식 텍스트입니다."),
            14.0f, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
-    uiText(g, T(L"点右侧按钮打开中文字幕文件，修改对应语音行并保存，重开游戏生效。",
-                L"右のボタンで中国語字幕ファイルを開き、該当行を修正・保存すると再起動後に反映されます。",
-                L"Use the button to open the Chinese subtitle file. Edit the matching voice line, save, and restart the game.",
-                L"오른쪽 버튼으로 중국어 자막 파일을 열어 해당 행을 수정·저장한 뒤 게임을 다시 시작하세요."),
+    uiText(g, T(L"点右侧按钮选择要修改的语言文本；修改对应语音行并保存，重开游戏生效。",
+                L"右のボタンから編集する言語のテキストを選び、該当行を修正・保存すると再起動後に反映されます。",
+                L"Use the button to choose and edit a language text file, save it, and restart the game.",
+                L"오른쪽 버튼에서 수정할 언어의 텍스트 파일을 선택해 저장한 뒤 게임을 다시 시작하세요."),
            12.8f, FontStyleRegular, rgba(78, 53, 37, 244), r.X + 58.0f, r.Y + 29.0f, 860.0f, 22.0f);
 
     drawButton(g, kAtlasEditX, kAtlasEditY, kAtlasEditW, kAtlasEditH, T(L"修改字幕文件", L"字幕を修正", L"Edit file", L"자막 파일 수정"), 3,
@@ -2701,7 +2811,8 @@ static void drawAtlas(Graphics& g, UiState& ui)
         drawAtlasDetail(g, ui);
     }
     drawAtlasNotice(g, ui);
-    if (ui.confirmClose) drawModal(g, ui);
+    if (ui.editDialog) drawEditDialog(g, ui);
+    else if (ui.confirmClose) drawModal(g, ui);
 }
 
 static bool saveUiSettings(HWND hwnd, UiState& ui)
@@ -2803,20 +2914,39 @@ static bool hitAtlasEdit(REAL x, REAL y)
            y >= (REAL)kAtlasEditY - 3.0f && y <= (REAL)(kAtlasEditY + kAtlasEditH) + 3.0f;
 }
 
-// Open the subtitle table that this mod actually loads, in Notepad, so a
-// player can correct a mistaken line without digging through the mod folder.
-static void openSubtitleEditor(HWND hwnd)
+static int hitEditLangButton(REAL x, REAL y)
 {
+    if (y < (REAL)kEditLangBtnY - 3.0f || y > (REAL)(kEditLangBtnY + kEditLangBtnH) + 3.0f) return -1;
+    for (int i = 0; i < 4; i++) {
+        REAL bx = (REAL)(kEditLangBtnX0 + i * (kEditLangBtnW + kEditLangBtnGap));
+        if (x >= bx - 2.0f && x <= bx + (REAL)kEditLangBtnW + 2.0f) return i;
+    }
+    return -1;
+}
+
+static bool hitEditCancel(REAL x, REAL y)
+{
+    return x >= (REAL)kEditCancelX - 2.0f && x <= (REAL)(kEditCancelX + kEditCancelW) + 2.0f &&
+           y >= (REAL)kEditCancelY - 3.0f && y <= (REAL)(kEditCancelY + kEditCancelH) + 3.0f;
+}
+
+// Open the selected language's standalone, player-editable text file.
+// Returns true only after the editor process was created successfully.
+static bool openSubtitleEditor(HWND hwnd, int lang)
+{
+    if (lang < 0 || lang >= 4) return false;
+    static const wchar_t* const names[4] = { L"zh", L"ja", L"en", L"ko" };
     std::wstring dir = module_dir();
-    std::wstring path = dir + L"\\subs.tsv";
+    std::wstring rel = std::wstring(L"texts\\") + names[lang] + L".tsv";
+    std::wstring path = dir + L"\\" + rel;
     DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-        MessageBoxW(hwnd, T(L"找不到字幕文件 subs.tsv。\n请确认它与 settings.exe 位于同一个 Mod 文件夹。",
-                            L"字幕ファイル subs.tsv が見つかりません。\nsettings.exe と同じ Mod フォルダーにあるか確認してください。",
-                            L"Cannot find the subtitle file subs.tsv.\nMake sure it is in the same mod folder as settings.exe.",
-                            L"자막 파일 subs.tsv를 찾을 수 없습니다.\nsettings.exe와 같은 mod 폴더에 있는지 확인하세요."),
+        MessageBoxW(hwnd, T(L"找不到这个字幕文本文件。\n请确认 texts 文件夹与 settings.exe 位于同一个 Mod 文件夹。",
+                            L"字幕テキストファイルが見つかりません。\ntexts フォルダーが settings.exe と同じ Mod フォルダーにあるか確認してください。",
+                            L"Cannot find this subtitle text file.\nMake sure the texts folder is in the same mod folder as settings.exe.",
+                            L"이 자막 텍스트 파일을 찾을 수 없습니다.\ntexts 폴더가 settings.exe와 같은 mod 폴더에 있는지 확인하세요."),
                     T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_OK | MB_ICONERROR);
-        return;
+        return false;
     }
     // CreateProcess with the explicit System32 path works even where the
     // notepad.exe App Execution Alias refuses ShellExecuteW with error 5.
@@ -2830,12 +2960,14 @@ static void openSubtitleEditor(HWND hwnd)
     if (ok) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        return true;
     } else {
-        MessageBoxW(hwnd, T(L"无法打开记事本。\n你可以在 Mod 文件夹中用文本编辑器手动打开 subs.tsv。",
-                            L"メモ帳を開けませんでした。\nMod フォルダーの subs.tsv をテキストエディターで直接開いてください。",
-                            L"Could not open Notepad.\nOpen subs.tsv manually with a text editor in the mod folder.",
-                            L"메모장을 열 수 없습니다.\nmod 폴더의 subs.tsv를 텍스트 편집기로 직접 열어 주세요."),
+        MessageBoxW(hwnd, T(L"无法打开记事本。\n可以在 Mod 文件夹的 texts 子文件夹中用文本编辑器手动打开对应文件。",
+                            L"メモ帳を開けませんでした。\nMod フォルダーの texts サブフォルダーにあるファイルをテキストエディターで直接開いてください。",
+                            L"Could not open Notepad.\nOpen the file manually with a text editor in the mod folder's texts subfolder.",
+                            L"메모장을 열 수 없습니다.\nmod 폴더의 texts 하위 폴더에 있는 파일을 텍스트 편집기로 직접 열어 주세요."),
                     T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_OK | MB_ICONERROR);
+        return false;
     }
 }
 
@@ -2969,6 +3101,16 @@ static void dismissConfirmClose(UiState& ui)
 
 static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
 {
+    if (ui.editDialog) {
+        int hl = hitEditLangButton(x, y);
+        bool hc = hitEditCancel(x, y);
+        if (hl != ui.hoverEditLang || hc != ui.hoverEditCancel) {
+            ui.hoverEditLang = hl;
+            ui.hoverEditCancel = hc;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return;
+    }
     if (ui.confirmClose) {
         int hm = -1;
         hitModalButton(ui, x, y, hm);
@@ -3053,7 +3195,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             GetCursorPos(&p);
             ScreenToClient(hwnd, &p);
             REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
-            if (!ui.confirmClose && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
+            if (!ui.confirmClose && !ui.editDialog && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
                 (ui.atlasOpen ? (!hitAtlasBack(x, y) && hitAtlasLangChip(x, y) < 0)
                               : (hitLangChip(x, y) < 0 && hitDisplayChip(x, y) < 0 && hitUiLangChip(x, y) < 0))) return HTCAPTION;
             return HTCLIENT;
@@ -3086,6 +3228,23 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_LBUTTONDOWN: {
             POINT p = logicalMouse(hwnd, l);
+            if (ui.editDialog) {
+                int elang = hitEditLangButton((REAL)p.x, (REAL)p.y);
+                if (elang >= 0) {
+                    ui.pressedEditLang = elang;
+                    ui.hoverEditLang = elang;
+                    ui.hoverEditCancel = false;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                } else if (hitEditCancel((REAL)p.x, (REAL)p.y)) {
+                    ui.pressedEditCancel = true;
+                    ui.hoverEditCancel = true;
+                    ui.hoverEditLang = -1;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
             if (ui.confirmClose) {
                 int mb = -1;
                 if (hitModalButton(ui, (REAL)p.x, (REAL)p.y, mb)) {
@@ -3197,7 +3356,9 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 TrackMouseEvent(&tme);
                 ui.trackingMouse = true;
             }
-            if (ui.confirmClose) {
+            if (ui.editDialog) {
+                updateHover(ui, hwnd, (REAL)p.x, (REAL)p.y);
+            } else if (ui.confirmClose) {
                 if (ui.pressedModal < 0) updateHover(ui, hwnd, (REAL)p.x, (REAL)p.y);
             } else if (ui.activeSlider >= 0) {
                 dragSliderTo(ui, (REAL)p.x);
@@ -3210,7 +3371,8 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
             if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverUiLang != -1 || ui.hoverUpdate || ui.hoverWinClose || ui.hoverModal != -1 ||
-                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit || ui.atlasHoverLang != -1) {
+                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit || ui.atlasHoverLang != -1 ||
+                ui.hoverEditLang != -1 || ui.hoverEditCancel) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
@@ -3219,12 +3381,35 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 ui.hoverUpdate = false;
                 ui.hoverWinClose = false;
                 ui.hoverModal = -1;
+                ui.hoverEditLang = -1;
+                ui.hoverEditCancel = false;
                 clearAtlasHover(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
         case WM_LBUTTONUP: {
             POINT up = logicalMouse(hwnd, l);
+            if (ui.editDialog) {
+                int pressedLang = ui.pressedEditLang;
+                bool pressedCancel = ui.pressedEditCancel;
+                ui.pressedEditLang = -1;
+                ui.pressedEditCancel = false;
+                ReleaseCapture();
+                if (pressedLang >= 0 && hitEditLangButton((REAL)up.x, (REAL)up.y) == pressedLang) {
+                    if (openSubtitleEditor(hwnd, pressedLang)) {
+                        ui.editDialog = false;
+                        ui.hoverEditLang = -1;
+                        ui.hoverEditCancel = false;
+                    }
+                } else if (pressedCancel && hitEditCancel((REAL)up.x, (REAL)up.y)) {
+                    ui.editDialog = false;
+                    ui.hoverEditLang = -1;
+                    ui.hoverEditCancel = false;
+                }
+                updateHover(ui, hwnd, (REAL)up.x, (REAL)up.y);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit || ui.atlasPressedLang >= 0) {
                 bool wasBack = ui.atlasPressedBack;
                 bool wasEdit = ui.atlasPressedEdit;
@@ -3237,7 +3422,12 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     ui.atlasLang = kDisplayCodes[wasLang];
                     ui.atlasScroll = 0;
                 } else if (wasEdit && hitAtlasEdit((REAL)up.x, (REAL)up.y)) {
-                    openSubtitleEditor(hwnd);
+                    clearAtlasHover(ui);
+                    ui.editDialog = true;
+                    ui.hoverEditLang = -1;
+                    ui.pressedEditLang = -1;
+                    ui.hoverEditCancel = false;
+                    ui.pressedEditCancel = false;
                 } else if (wasBack && hitAtlasBack((REAL)up.x, (REAL)up.y)) {
                     if (ui.atlasChar >= 0) {
                         ui.atlasChar = -1;
@@ -3280,12 +3470,18 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 if (over) {
                     if (pressed == 3) {
                         if (!ui.atlasOpen) {
+                            loadVoiceAtlas();
                             ui.atlasOpen = true;
                             ui.atlasLang = ui.s.uiLang;
                             ui.atlasChar = -1;
                             ui.atlasCat = 0;
                             ui.atlasScroll = 0;
                             ui.atlasMaxScroll = 0;
+                            ui.editDialog = false;
+                            ui.pressedEditLang = -1;
+                            ui.hoverEditLang = -1;
+                            ui.pressedEditCancel = false;
+                            ui.hoverEditCancel = false;
                             clearAtlasHover(ui);
                             clearAtlasPressed(ui);
                             ui.hoverWinClose = false;
@@ -3380,6 +3576,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_CAPTURECHANGED:
             if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedUiLang >= 0 || ui.pressedUpdate || ui.pressedModal >= 0 ||
+                ui.pressedEditLang >= 0 || ui.pressedEditCancel ||
                 ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit || ui.atlasPressedLang >= 0) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
@@ -3388,12 +3585,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 ui.pressedUiLang = -1;
                 ui.pressedUpdate = false;
                 ui.pressedModal = -1;
+                ui.pressedEditLang = -1;
+                ui.pressedEditCancel = false;
                 clearAtlasPressed(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
         case WM_MOUSEWHEEL: {
-            if (ui.atlasOpen && !ui.confirmClose && ui.atlasChar >= 0) {
+            if (ui.atlasOpen && !ui.confirmClose && !ui.editDialog && ui.atlasChar >= 0) {
                 int delta = (short)HIWORD(w);
                 if (delta != 0) {
                     ui.atlasScroll -= (delta / WHEEL_DELTA) * 84;
@@ -3410,6 +3609,11 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 GetCursorPos(&p);
                 ScreenToClient(hwnd, &p);
                 REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
+                if (ui.editDialog) {
+                    bool hand = hitEditLangButton(x, y) >= 0 || hitEditCancel(x, y);
+                    SetCursor(LoadCursorW(NULL, hand ? IDC_HAND : IDC_ARROW));
+                    return TRUE;
+                }
                 if (ui.confirmClose) {
                     int mb;
                     SetCursor(LoadCursorW(NULL, hitModalButton(ui, x, y, mb) ? IDC_HAND : IDC_ARROW));
@@ -3435,7 +3639,16 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_KEYDOWN:
             if (w == VK_ESCAPE) {
-                if (ui.confirmClose) { dismissConfirmClose(ui); InvalidateRect(hwnd, NULL, FALSE); }
+                if (ui.editDialog) {
+                    ui.editDialog = false;
+                    ui.hoverEditLang = -1;
+                    ui.pressedEditLang = -1;
+                    ui.hoverEditCancel = false;
+                    ui.pressedEditCancel = false;
+                    ReleaseCapture();
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                else if (ui.confirmClose) { dismissConfirmClose(ui); InvalidateRect(hwnd, NULL, FALSE); }
                 else if (ui.atlasOpen) {
                     if (ui.atlasChar >= 0) {
                         ui.atlasChar = -1;
@@ -3451,7 +3664,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 else openConfirmClose(ui, hwnd);
                 return 0;
             }
-            if (ui.atlasOpen && !ui.confirmClose) {
+            if (ui.atlasOpen && !ui.confirmClose && !ui.editDialog) {
                 if (w == VK_BACK) {
                     if (ui.atlasChar >= 0) {
                         ui.atlasChar = -1;
@@ -3485,6 +3698,16 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             }
             break;
         case WM_CLOSE:
+            if (ui.editDialog) {
+                ui.editDialog = false;
+                ui.hoverEditLang = -1;
+                ui.pressedEditLang = -1;
+                ui.hoverEditCancel = false;
+                ui.pressedEditCancel = false;
+                ReleaseCapture();
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             openConfirmClose(ui, hwnd);
             return 0;
         case WM_DESTROY:

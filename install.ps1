@@ -48,9 +48,12 @@ New-Item -ItemType Directory -Force -Path (Join-Path $dst 'Scripts') | Out-Null
 Copy-Item -LiteralPath (Join-Path $src 'vsub.dll') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'overlay.exe') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'settings.exe') -Destination $dst
-Copy-Item -LiteralPath (Join-Path $src 'subs.tsv') -Destination $dst
-Copy-Item -LiteralPath (Join-Path $src 'subs_official.tsv') -Destination $dst
+Copy-Item -LiteralPath (Join-Path $src 'voice_map.tsv') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'voice_atlas.tsv') -Destination $dst
+New-Item -ItemType Directory -Force -Path (Join-Path $dst 'texts') | Out-Null
+foreach ($lang in @('zh', 'ja', 'en', 'ko')) {
+    Copy-Item -LiteralPath (Join-Path $src "texts\$lang.tsv") -Destination (Join-Path $dst 'texts')
+}
 Copy-Item -LiteralPath (Join-Path $src 'Scripts\main.lua') -Destination (Join-Path $dst 'Scripts')
 if ($bak -and (Test-Path -LiteralPath (Join-Path $bak 'settings.ini') -PathType Leaf)) {
     Copy-Item -LiteralPath (Join-Path $bak 'settings.ini') -Destination $dst

@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
     Build VoiceSubtitle from source with MinGW-w64 (gcc + g++).
     Output: build\out\VoiceSubtitle\  (ready to copy into UE4SS\Mods)
@@ -67,9 +67,15 @@ Copy-Item -LiteralPath (Join-Path $OutDir 'overlay.exe') -Destination (Join-Path
 
 Write-Host '[3/3] Copying runtime files ...'
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\Scripts\main.lua') -Destination $scriptDir -Force
-Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\subs.tsv') -Destination $OutDir -Force
-Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\subs_official.tsv') -Destination $OutDir -Force
+Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\voice_map.tsv') -Destination $OutDir -Force
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\voice_atlas.tsv') -Destination $OutDir -Force
+$textDir = Join-Path $OutDir 'texts'
+New-Item -ItemType Directory -Force -Path $textDir | Out-Null
+Copy-Item -Path (Join-Path $root 'mod\VoiceSubtitle\texts\*.tsv') -Destination $textDir -Force
+foreach ($obsolete in @('subs.tsv', 'subs_official.tsv')) {
+    $old = Join-Path $OutDir $obsolete
+    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
+}
 
 Write-Host ''
 Write-Host "Build complete: $OutDir"

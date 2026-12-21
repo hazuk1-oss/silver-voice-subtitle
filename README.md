@@ -35,7 +35,7 @@
    - 第二行「字幕语言」：选择字幕文字显示成中文、日文、英文还是韩文；中文使用听译校订版，日、英、韩使用游戏官方文本。配音和字幕文字互不影响。
    - 第三行「Language」：选择设置小窗自己的界面语言。点选后立即切换。
    - 右侧五条滑杆：调字号、描边、背景暗化和字幕位置，左边实时预览。改完点右下角 **「保存并应用」** 才会写入设置并更新游戏字幕。
-   - 左下角 **「语音图鉴」**：点击进入图鉴。图鉴顶部「图鉴文本」可以切换中 / 日 / 英 / 韩文本；点一个角色卡片查看它的分类和台词；图鉴底部「修改字幕文件」会用记事本打开 `subs.tsv`，改完保存后重新开启游戏生效。
+   - 左下角 **「语音图鉴」**：点击进入图鉴。图鉴顶部「图鉴文本」可以切换中 / 日 / 英 / 韩文本；点一个角色卡片查看它的分类和台词。要从图鉴底部修改台词，点 **「修改字幕文件」**，会先弹出说明和四个语言按钮；选一种语言后才会用记事本打开对应的文本文件。四种语言分开存放：`texts\zh.tsv`（听译校订版）、`texts\ja.tsv`、`texts\en.tsv`、`texts\ko.tsv`。弹窗会提醒：发现错句建议把错句和正确写法发给作者统一修改，这样后续更新不会和本地修改冲突；如果自行修改、不上报，请先备份对应文件，下次更新文本时需要把改过的句子再填回去。改完保存后重新开启游戏生效。
    - 设置窗打开后会在后台检查一次 GitHub 上的最新版本。如果线上版本比本地新，左下角会显示「发现新版本 v1.0.1」这样的提示和 **「打开下载页」** 按钮；点按钮只会用浏览器打开 GitHub 发布页，不会自动下载、解压或替换本地文件。当前已是最新、检查失败或离线时不显示提示，其他功能不受影响。
 4. 设置小窗右下角「关闭」会询问关闭或最小化；最小化只是把设置窗收进任务栏，游戏和字幕仍在运行。要卸载 mod，请先退出游戏，再按下方「卸载」操作。
 
@@ -53,7 +53,7 @@ SilverVoice adds readable subtitles for the player character's exploration, idle
    powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameWin64Dir "D:\Games\Silver Palace\SilverPalace\Binaries\Win64"
    ```
 
-   The script backs up any old version, copies the mod, keeps an existing `settings.ini`, and adds `VoiceSubtitle : 1` to `ue4ss\Mods\mods.txt` while preserving other entries. For a manual installation, copy the `VoiceSubtitle` folder from the archive to `<game>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle` and add `VoiceSubtitle : 1` to `mods.txt` in that `Mods` folder. The installed folder must contain `vsub.dll`, `overlay.exe`, `settings.exe`, `subs.tsv`, `subs_official.tsv`, `voice_atlas.tsv` and `Scripts\main.lua`.
+   The script backs up any old version, copies the mod, keeps an existing `settings.ini`, and adds `VoiceSubtitle : 1` to `ue4ss\Mods\mods.txt` while preserving other entries. For a manual installation, copy the `VoiceSubtitle` folder from the archive to `<game>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle` and add `VoiceSubtitle : 1` to `mods.txt` in that `Mods` folder. The installed folder must contain `vsub.dll`, `overlay.exe`, `settings.exe`, `voice_map.tsv`, `voice_atlas.tsv`, the four editable files under `texts\` (`zh.tsv`, `ja.tsv`, `en.tsv`, `ko.tsv`) and `Scripts\main.lua`.
 4. Start the game normally. Subtitles appear automatically near the bottom of the game's monitor when the player character speaks. No hotkey is needed.
 
 **Open the mod's settings and voice atlas**
@@ -72,7 +72,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
    - **Text lang** (the second row) chooses the subtitle text language: ZH, JA, EN, KO. Chinese uses the reviewed transcription; Japanese, English and Korean use official game text. Voice switches and subtitle text language are independent.
    - **Language** (the third row) changes the settings window's own display language. The four buttons are always written as 中文 / 日本語 / English / 한국어, and selecting one redraws the window immediately.
    - The five sliders on the right adjust text size, outline, background dim, horizontal position and vertical position; the left pane previews the result. Click **Save & apply** at the bottom right to write the settings and apply them to the game. **Reset** restores the defaults; **Close** asks whether to close or minimize.
-   - Click **Voice Atlas** at the bottom left to browse all collected lines. Use the **Atlas text** buttons at the top of the atlas to switch between ZH / JA / EN / KO text; click a character card to see its categories and lines. The **Edit file** button at the bottom opens the active `subs.tsv` in Notepad. Save your edits and restart the game for in-game subtitles to reload them; reopen the settings window for the atlas to pick up edited ZH lines.
+   - Click **Voice Atlas** at the bottom left to browse all collected lines. Use the **Atlas text** buttons at the top to switch between ZH / JA / EN / KO text; click a character card to see its categories and lines. The **Edit file** button at the bottom first opens a notice and four language buttons, then opens the chosen file in Notepad from the `texts` folder. Chinese is in `texts\zh.tsv` (the reviewed listening version); Japanese, English and Korean are `texts\ja.tsv`, `texts\en.tsv`, `texts\ko.tsv` (official game text where available). The notice recommends reporting mistakes to the author for a shared fix so future updates will not conflict with local edits; if you edit without reporting, back up the file and reapply your changes after future updates. Save and reopen the game to reload in-game subtitles; reopen the voice atlas to pick up your changes. Each file uses stable four-digit line IDs.
    - Each time the settings window opens, it checks GitHub in the background for a newer release. When the latest published version is newer than the local one, the bottom left shows a notice such as `Update available · v1.0.1` and an **Open download page** button. Clicking it only opens the release page in your browser; it never downloads, extracts or replaces files automatically. If the version is current, older, or the check fails or is offline, no notice appears and everything else works as usual.
 4. To uninstall, close the game and run `uninstall.ps1` as described below. For troubleshooting, start with `vsub_status.txt` in the installed mod folder.
 
@@ -87,14 +87,14 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 - 默认显示在游戏所在显示器的下方中央，白字、细描边、柔和阴影，不画底框，不抢焦点、不挡鼠标。
 - 自带可读性、语言与位置设置：第一行四个独立开关控制「哪些配音语言显示字幕」，第二行「字幕语言」单选控制「字幕显示成哪种语言」，第三行固定标为「Language」，用「中文 / 日本語 / English / 한국어」四个自称按钮选择设置小窗自己的显示语言；字幕字号、文字描边粗细、背景暗化程度、水平位置、距底部高度都能在小窗里调整并预览。
 - 设置小窗内置只读的「语音图鉴」：列出实际收录的 19 位同行者，以及分为女声、男声两组的主角侦探；点进任一角色可按七类语音浏览全部已收录台词，重复的同一句只显示一次。图鉴支持中、日、英、韩四种文本显示，顶部的「图鉴文本」按钮可随时切换。
-- 图鉴底部提供「修改字幕文件」按钮，用系统记事本打开 mod 实际加载的 `subs.tsv`；手工修改听译字幕并保存，重新开启游戏后生效，重新打开设置小窗后图鉴同步 `zh` 行的听译文本。
+- 图鉴底部提供「修改字幕文件」按钮。点击后先显示提示与「中文 / 日本語 / English / 한국어」四个语言按钮，再用系统记事本打开所选语言自己的文本文件：`texts\zh.tsv` 为听译校订版，`texts\ja.tsv`、`texts\en.tsv`、`texts\ko.tsv` 为日、英、韩文本。提示会建议把发现的错句与正确写法整理成报告发给作者统一修改，避免后续更新与本地改动冲突；若自行修改不上报，应先备份文本文件，下次更新后自行重新填回。文件均用稳定的四位行号；保存后重新开启游戏生效，重新打开图鉴即读取刚改好的文本。所有文本均可直接由用户修改；`zh` 对应所有配音的中文听译显示与图鉴中文，其他文件对应各自显示语言与图鉴文本。
 - 设置保存后，已经运行的字幕层会在约 0.2 秒内实时换样式和位置，不用重启游戏；字幕层保持鼠标穿透。
 - 打开设置小窗时会检查更新；其余运行过程不联网、不上传数据。检查只读取本仓库 GitHub Release 的公开版本标签，不携带账号、配置或遥测；离线、超时或接口异常时静默忽略。设置小窗只内嵌一张游戏实机截图和一张未虚化的角色插画作界面背景，不包含游戏音频、模型、字体或可执行文件本体。
 - 更新提示只负责告知与打开 Release 页面，不自动下载或覆盖本地 mod；版本比较按 `主.次.修订` 数字进行，当前构建标识为 `v1.0.0`，只有线上标签更大时才提示。检查在每次设置小窗启动时后台执行一次，关闭设置窗即停止，不常驻、不启动额外进程。
 
-当前字幕表包含 3820 条「语音语言 + 事件 + 实际录音」映射，覆盖 19 位同行者与主角侦探的女声、男声两组声线，共 21 个角色语音编号组：日语、中文、英语、韩语各 955 条。四种语音包共用同一套 Wwise 事件编号和 Sound 对象编号，只是每种语言的录音文件编号不同；听译校订以中配录音为基准，按同一 Sound 对象对应到各语言的实际录音，再复用到日配、英配、韩配，作为各配置的听译中文字幕与缺失官方文本时的回退。实际可显示范围取决于每条语音能否被引擎确认。
+`voice_map.tsv` 只保存运行映射，共 3820 条「行号 + 语音语言 + 事件 + 实际录音 + 显示时长」，覆盖 19 位同行者与主角侦探的女声、男声两组声线，共 21 个角色语音编号组：日语、中文、英语、韩语各 955 条。四种语音包共用同一套 Wwise 事件编号和 Sound 对象编号，只是每种语言的录音文件编号不同。实际可显示范围取决于每条语音能否被引擎确认。
 
-随字幕表一起加载的 `subs_official.tsv` 是独立的显示语言表，共 3272 条「事件 + 实际录音」官方文本映射，四个配音语言各有 818 条对应记录。每行同时保存日、英、韩三种官方文本，运行时按当前显示语言和正在播放的实际录音取用；显示时长和样式仍由 `subs.tsv` 与当前设置决定。它不改变语音匹配、字幕位置、样式或时间；中文显示不读取这张官方表。
+字幕文字与映射分开存放。`texts\zh.tsv` 共 955 行，是项目维护的听译校订文本，也是所有中文显示的唯一来源；`texts\ja.tsv`、`texts\en.tsv`、`texts\ko.tsv` 各 955 行，其中各 818 行是取自游戏官方本地化表的文本，另外各 137 行为空。空行在游戏和图鉴里回退显示中文听译，不用听译冒充官方文本。四份文本使用同一组四位行号，第一行是 `0001`，与 `voice_map.tsv` 的行号一一对应。运行时按当前显示语言取该行号在对应文件里的文本，缺失或空白时回退中文；显示时长与样式仍由映射和当前设置决定。听译校订以中配录音为基准整理，其他语言配音复用同一套中文听译，作为中文显示与缺失官方文本时的回退。
 
 ![SilverVoice 字幕设置小窗：清晰明亮的角色插画铺满整窗，右上依次是控制哪些配音出字幕的「语音字幕」一行、「字幕语言」中/日/英/韩单选一行，以及固定标为「Language」、按钮为「中文 / 日本語 / English / 한국어」的界面语言一行；左侧是标有「字幕预览」的游戏画面与实时字幕，右侧是文字样式与显示位置两组滑杆，底部是保存并应用按钮](docs/settings.png)
 
@@ -108,7 +108,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 
 ## 调整字幕样式与位置
 
-运行 mod 文件夹里的 `settings.exe`。更新到当前版本时，如果游戏已经在运行，需要先完整退出并重开一次游戏加载新版 `overlay.exe`、`vsub.dll` 和新增的 `subs_official.tsv`；之后调整样式、语音字幕开关、字幕语言和位置都不需要重启。
+运行 mod 文件夹里的 `settings.exe`。更新到当前版本时，如果游戏已经在运行，需要先完整退出并重开一次游戏加载新版 `overlay.exe`、`vsub.dll` 和 `texts`、`voice_map.tsv`；之后调整样式、语音字幕开关、字幕语言和位置都不需要重启。若要修改字幕文本，保存后在下次开启游戏时重新加载。
 
 小窗左侧以指定的游戏画面参考图作底，右上角标着「字幕预览」，字幕仍由与游戏内相同的渲染器绘制。预览框是 16:9，字号、水平位置和距底部比例都按游戏屏幕到预览框的同一比例换算，所以拖动位置滑杆时看到的位置就是实机里的位置。整个窗口的背景是未经虚化的角色插画，只做了尺寸适配与轻微提亮、调色；右侧奶白半透明面板和标题都压在它上面，背景的色彩、线条与人物轮廓始终清晰可见。
 
@@ -134,11 +134,13 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 
 点小窗底部左侧的「语音图鉴」进入。列表分为「同行者」与「主角侦探」两节：19 位同行者按游戏角色编号排列，主角侦探的女声、男声是同一人的两组声线，不额外算成两名角色。点任意角色打开详情，左侧可选择探索闲聊、探索互动、探索骑乘、探索收获、战斗开场与胜利、战斗技能、战斗受伤与退场七类语音；右侧逐句显示收录的台词。角色只收录当前字幕表里实际存在的语音，不展示菜单试听或剧情对白。
 
-图鉴收录四种语言的文本，并用列表和详情页顶部的「图鉴文本」按钮切换显示文本。每次打开图鉴时默认跟随当前界面语言；进入后可独立点选「中 / 日 / 英 / 韩」，改变图鉴内显示的角色名、职业、语音分类、右侧条数与浏览提示以及台词文本；窗口标题、按钮与底部操作提示仍跟随界面语言。切换图鉴文本不改变设置里的界面语言或字幕语言，也不影响游戏内字幕。中文显示项目维护的听译校订版；日、英、韩显示来自游戏官方本地化文本，955 条记录均能从官方文本表取到对应文本，角色名、职业、分类与台词按每条语音的事件与实际录音对齐。日、英、韩文本与字幕显示用的官方文本同源。官方文本的语言质量以游戏原文为准。
+图鉴收录四种语言的文本，并用列表和详情页顶部的「图鉴文本」按钮切换显示文本。每次打开图鉴时默认跟随当前界面语言；进入后可独立点选「中 / 日 / 英 / 韩」，改变图鉴内显示的角色名、职业、语音分类、右侧条数与浏览提示以及台词文本；窗口标题、按钮与底部操作提示仍跟随界面语言。切换图鉴文本不改变设置里的界面语言或字幕语言，也不影响游戏内字幕。中文显示项目维护的听译校订版；日、英、韩优先显示来自游戏官方本地化文本的对应条目，955 条语音记录中各有 818 条有官方文本，其余 137 条没有官方文本的条目回退显示中文听译，不冒充官方文本。角色名、职业、分类与有官方文本的台词按每条语音的事件与实际录音对齐。日、英、韩文本与字幕显示用的官方文本同源。官方文本的语言质量以游戏原文为准。
 
-同一位角色同一类里，多个录音变体共用同一句台词时只列一次；角色卡片标出独立台词句数，角色详情同时标出收录录音条数与独立台词句数。全表共 955 条语音记录、701 条独立台词记录。列表只展示字幕表里有文本的台词，不包含没有文本的喊声、菜单试听或剧情对白。英文、韩文等拉丁或谚文长句会按单词边界自动换行，日文长句按字换行。详情超过一屏时可用鼠标滚轮、方向键、Page Up / Page Down、Home / End 浏览；左右方向键切换分类，Backspace、Esc 或右上角「返回角色」回列表。图鉴只读取同目录的 `voice_atlas.tsv` 与 `subs.tsv`，不会写入设置，也不会改变游戏内字幕。
+同一位角色同一类里，多个录音变体共用同一句台词时只列一次；角色卡片标出独立台词句数，角色详情同时标出收录录音条数与独立台词句数。全表共 955 条语音记录、701 条独立中文台词记录。列表只展示有文本的台词，不包含没有文本的喊声、菜单试听或剧情对白。英文、韩文等拉丁或谚文长句会按单词边界自动换行，日文长句按字换行。详情超过一屏时可用鼠标滚轮、方向键、Page Up / Page Down、Home / End 浏览；左右方向键切换分类，Backspace、Esc 或右上角「返回角色」回列表。图鉴用同目录的 `voice_atlas.tsv` 获取角色与分类信息，每次打开或切换文本时都从同目录的 `texts\zh.tsv`、`texts\ja.tsv`、`texts\en.tsv`、`texts\ko.tsv` 按固定行号读取最新台词，缺失时回退中文。它不会写入文本或设置，也不会改变游戏内字幕。
 
-图鉴页底部的说明写着：「中文字幕为AI听译校订文本；日语、英语、韩语字幕使用游戏官方文本。点右侧按钮打开中文字幕文件，修改对应语音行并保存，重开游戏生效。」说明与按钮文字会随界面语言本地化显示。点旁边的「修改字幕文件」会用记事本打开 mod 实际加载的 `subs.tsv`。每行最后一列是听译字幕文字；`zh` 是中配行，`ja`、`en`、`ko` 分别是日配、英配、韩配行。字幕语言选「中」时，实际播放哪种配音就读对应配音行里的听译文字；要改某条中文听译字幕，请改那条语音对应的行（例如日配语音显示的字幕改 `ja` 行）。字幕语言选日、英、韩时，有官方文本的条目读取 `subs_official.tsv`，不会被 `subs.tsv` 的手工修改覆盖；没有官方文本的 137 条回退行仍读取 `subs.tsv` 对应配音行的文字。改好并保存后，游戏要重新开启才会重新读取字幕表；此时重新打开设置小窗，图鉴在选中中文时会同步 `zh` 行的手工修改。图鉴选日、英、韩时显示的是与游戏官方文本同源的只读文本，不跟随 `subs.tsv` 手工修改。
+图鉴页底部的说明写着：「中文字幕为AI听译校订文本；日语、英语、韩语字幕使用游戏官方文本。点右侧按钮选择要修改的语言文本；修改对应语音行并保存，重开游戏生效。」说明与按钮文字会随界面语言本地化显示。点旁边的「修改字幕文件」会先弹出说明窗口：建议把发现的错句与正确写法整理成报告发给作者统一修改，这样后续更新不会与本地修改起冲突；如果不上报、自行修改，请先备份对应文本文件，下次更新文本时自己再把改过的句子填回去。窗口下方有「中 / 日本語 / English / 한국어」四个语言按钮，选一种语言后记事本才会打开该语言自己的文件。
+
+四种语言完全分开存放，都在 `texts` 文件夹里：`zh.tsv` 是项目听译校订版，供字幕语言为「中」时显示，也是图鉴选「中」及日、英、韩文本缺官方内容时的回退；`ja.tsv`、`en.tsv`、`ko.tsv` 分别保存日、英、韩文本，各 955 行中 818 行来自游戏官方文本，另外 137 行为空并在显示时回退中文听译。四份文本和 `voice_map.tsv` 共用同一组稳定行号，每行包含行号、角色语音编号、语音分类、语言、原始事件编号、图鉴角色顺序和显示文本；改台词不用碰映射。图鉴每次打开或切换文本都会重新读取文件，所以保存后重新打开图鉴就能看到改动；游戏内字幕在下次开启游戏时重新读取。四国文本都允许直接编辑，不再有「官方文本只读、不跟随修改」的限制。
 
 ![语音图鉴中文角色详情：顶部「图鉴文本」选中「中」，左侧为库拉蒂的七类语音，右侧为探索闲聊听译台词，底部是听译说明与修改字幕文件按钮](docs/voice-atlas-detail.png)
 
@@ -150,7 +152,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 
 ## 目前的状态与已知限制
 
-- 开发环境为 Windows 11 x64、简体中文界面，代码以 Windows 10/11 x64 为目标，但本版只在 Windows 11 上完成实机验证。四种语音的字幕表已按 1.0.0.20 语音包完成离线核对。中文听译文本以中配录音为基准整理，其他语言配音复用同一套中文听译，不保证与各配音的每个字一一对应。官方日、英、韩显示文本来自游戏自身的四语语音表；各配音 955 条中 818 条成功对齐官方文本，137 条没有官方记录而以中文听译回退。官方文本与语音的实际一致性以游戏原文为准，本版未逐条在游戏内复听全部 3272 条官方映射。实机覆盖情况以打开字幕过的语音为准。游戏版本更新后，事件编号或录音编号可能变化，需要更新字幕表。
+- 开发环境为 Windows 11 x64、简体中文界面，代码以 Windows 10/11 x64 为目标，但本版只在 Windows 11 上完成实机验证。四种语音的映射已按 1.0.0.20 语音包完成离线核对。中文听译文本以中配录音为基准整理，其他语言配音复用同一套中文听译，不保证与各配音的每个字一一对应。官方日、英、韩文本来自游戏自身的四语语音表；各配音 955 条中 818 条成功对齐官方文本，137 条没有官方记录而以中文听译回退。官方文本与语音的实际一致性以游戏原文为准。实机覆盖情况以打开字幕过的语音为准。游戏版本更新后，事件编号或录音编号可能变化，需要更新映射与文本。
 - 只显示引擎明确报告「正在播放哪条录音」或「确认正在发声」的语音。引擎始终不返回播放信息的语音不会显示；宁可漏一条，也不猜一句不该出现的台词。
 - 不包含剧情过场、菜单语音试听、其他角色剧情对白；游戏原生已有的字幕保持原样。
 - 默认样式模仿原生白色正文字幕，不显示黄色说话人名字。字幕表不含可靠的显示名，强行添加可能叫错人。可读性滑杆只调节字号、描边和背景暗化，不改变这一点。
@@ -192,7 +194,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameWin64Dir "D:\Games\S
    <游戏安装目录>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle
    ```
 
-   正确位置下应直接看到 `vsub.dll`、`overlay.exe`、`settings.exe`、`subs.tsv`、`subs_official.tsv`、`voice_atlas.tsv` 和 `Scripts\main.lua`。`settings.ini` 在你第一次保存设置后才会生成。
+   正确位置下应直接看到 `vsub.dll`、`overlay.exe`、`settings.exe`、`voice_map.tsv`、`voice_atlas.tsv`、`texts\zh.tsv`、`texts\ja.tsv`、`texts\en.tsv`、`texts\ko.tsv` 和 `Scripts\main.lua`。`settings.ini` 在你第一次保存设置后才会生成。
 
 2. 用文本编辑器打开 `...\ue4ss\Mods\mods.txt`，确保有一行：
 
@@ -218,14 +220,14 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -GameWin64Dir "D:\Games
 
 | 文件 | 内容 |
 | --- | --- |
-| `vsub_status.txt` | 核心版本、字幕条数、官方显示文本条数、当前显示语言、hook 状态、overlay 进程号、已显示数量 |
+| `vsub_status.txt` | 核心版本、语音映射条数、各语言文本非空行数、当前显示语言、hook 状态、overlay 进程号、已显示数量 |
 | `vsub_captures.txt` | 每条已显示的字幕：时间、事件编号、录音编号、时长、文本 |
 | `vsub_trace.txt` | 等待超时仍未确认的候选；不代表一定有声音 |
 | `vsub_engine.txt`、`vsub_hookdiag.txt` | 引擎查询与 hook 诊断详情 |
 
 字幕样式、配音字幕开关和字幕显示语言保存在 mod 文件夹里的 `settings.ini`，可用文本编辑器查看或删除它恢复默认。各项超出范围的值会自动收回到允许的边界。若手工改动了正在运行的 mod 的 `settings.ini`，核心会重新读取已保存设置；设置小窗里尚未保存的改动不影响游戏。
 
-没有任何字幕时，先看 `vsub_status.txt`：`hooks_ok=4`、`overlay_pid` 非零、`overlay_err=0` 说明两部分都加载了；再看 `entries=` 是否为 3820、`official_rows=` 是否为 3272，以及 `voice_lang_mask=` 是否包含当前配音语言（日配 1、中配 2、英配 4、韩配 8，全开为 15）。`display_lang=` 表示当前显示语言（日配文本 1、中配文本 2、英配文本 4、韩配文本 8）。`captures=` 会随着你听到并看到语音字幕而增加。
+没有任何字幕时，先看 `vsub_status.txt`：`hooks_ok=4`、`overlay_pid` 非零、`overlay_err=0` 说明两部分都加载了；再看 `entries=` 是否为 3820、`text_rows=zh:955,ja:818,en:818,ko:818`（`official_rows=` 是日、英、韩三个文件非空行合计数，正常为 2454），以及 `voice_lang_mask=` 是否包含当前配音语言（日配 1、中配 2、英配 4、韩配 8，全开为 15）。`display_lang=` 表示当前显示语言（日配文本 1、中配文本 2、英配文本 4、韩配文本 8）。`captures=` 会随着你听到并看到语音字幕而增加。
 
 想反馈问题时，请附上游戏版本、当前使用的配音语言，以及 `vsub_status.txt` 和 `vsub_captures.txt` 的相关片段。日志可能包含屏幕上的台词文本，上传前请自行查看。
 
@@ -248,9 +250,13 @@ mod/VoiceSubtitle/      可直接安装的 mod 文件夹
   overlay.exe           GDI+ 透明置顶字幕层，读取 settings.ini
   settings.exe          与 overlay.exe 相同的可执行文件，双击打开可读性与位置设置小窗
   settings.ini          保存设置后生成：配音字幕开关、display_lang、字号、描边、背景暗化、水平位置、距底部高度
-  subs.tsv              听译字幕表：语音语言、事件编号、实际录音编号、显示时长、中文听译/回退文本
-  subs_official.tsv     官方显示文本表：事件编号、实际录音编号、官方日文、英文、韩文
-  voice_atlas.tsv       语音图鉴数据：角色、职业、语音分类与中/日/英/韩文本（中文为听译校订版）
+  voice_map.tsv         运行映射：行号、语音语言、事件编号、实际录音编号、显示时长
+  voice_atlas.tsv       语音图鉴角色/分类元数据（台词由 texts 文件夹提供）
+  texts/                四国可编辑文本，固定行号与 voice_map.tsv 一一对应
+    zh.tsv              听译校订版：955 行，中文显示与图鉴中文/缺失官方文本时回退
+    ja.tsv              日文文本：818 行官方文本，137 行空白回退中文
+    en.tsv              英文文本：818 行官方文本，137 行空白回退中文
+    ko.tsv              韩文文本：818 行官方文本，137 行空白回退中文
 src/                    C / C++ 源码
 assets/                 设置界面的背景与实机预览图（会嵌入 exe）
 tools/make-ui-assets.py 重新生成两张界面图片（可选）
@@ -263,16 +269,17 @@ docs/preview.png        样式预览图
 docs/settings.png       设置小窗截图
 docs/display-language-en.png  字幕语言切到英文后的设置小窗截图
 docs/voice-atlas.png    语音图鉴列表截图
-docs/voice-atlas-detail.png  语音图鉴详情与字幕修改入口截图
+docs/voice-atlas-detail.png  语音图鉴中文详情与四国文本修改入口截图
+docs/edit-dialog.png    修改字幕文件前的说明与四语言选择弹窗截图
 ```
 
-字幕表是 UTF-8、制表符分隔的文本。`#` 开头为注释；`subs.tsv` 的数据行依次为 `lang`、`event_id`、`media_id(wem)`、`display_ms`、`text`，其中 `lang` 为 `ja`、`zh`、`en`、`ko`，旧版四列格式仍按日语读取。同一事件可对应多条录音，各占一行。
+这些文件都是 UTF-8、制表符分隔文本。`#` 开头为注释，第一行非注释是列名。`voice_map.tsv` 的数据行依次为 `line_id`、`lang`、`event_id`、`media_id(wem)`、`display_ms`；`lang` 为 `ja`、`zh`、`en`、`ko`，同一事件可对应多条录音，各占一行。`lang` 决定这条记录属于哪一种配音，而不是显示哪种语言。共 3820 行，四语言各 955 条。
 
-`subs_official.tsv` 也是 UTF-8、制表符分隔文本，注释行后为表头 `event_id`、`media_id(wem)`、`official_ja`、`official_en`、`official_ko`。数据行共 3272 条，每个实际录音编号一行；同一句官方文本如被多个语音事件引用，会按每个实际录音分别列出。显示时长仍取 `subs.tsv` 的实测值。运行时只有当前显示语言为日、英或韩且该录音在本表有对应行时，才替换显示文本；否则回退到 `subs.tsv` 对应配音行的听译文字。以上映射与官方文本由游戏资源离线整理，仓库不包含游戏音频、模型、生成工具或解包工具。
+`texts/zh.tsv` 的数据行依次为 `line_id`、`char_voice`、`category`、`lang`、`event_id`、`atlas_order`、`text`，955 行全部是项目听译校订的中文。`ja.tsv`、`en.tsv`、`ko.tsv` 使用同样结构，各有 955 行，其中 818 行有对应语言的官方文本、137 行的 `text` 为空（显示时回退中文）。`line_id` 是四位零填充的稳定行号，语音内容不擅自改号。`char_voice`/`category` 用于图鉴分组，`lang` 与 `event_id` 保留来源信息。新版运行时只读取 `voice_map.tsv` 与 `texts/` 四份文本，早期的合并表 `subs.tsv` 与 `subs_official.tsv` 已被取代并移除，不再随安装包分发。以上映射与官方文本由游戏资源离线整理，仓库不包含游戏音频、模型、生成工具或解包工具。
 
 ## 许可与声明
 
 - mod 源代码采用 MIT License，见 [LICENSE](LICENSE)。
 - `third_party/minhook` 采用 BSD-2-Clause，见其 `LICENSE.txt`。UE4SS 是独立项目，不随本仓库分发。
-- `subs.tsv` 与 `voice_atlas.tsv` 中的中文台词是项目维护者对照语音录音整理、校订的听译文本，不是游戏内置本地化。`subs_official.tsv` 中的日、英、韩文本是游戏官方本地化文本，为对应配音显示字幕而收录，权利归原权利人所有。角色名称、语音等仍归原权利方。文本只为字幕显示、图鉴浏览与无障碍用途提供，不属于 MIT 许可范围。设置界面内嵌两张截图素材，其中包含用户提供的背景插画与游戏实机画面；仓库不含游戏音频、模型或游戏本体。详见 [DATA-NOTICE.md](DATA-NOTICE.md)。
+- `texts/zh.tsv` 是项目维护者对照语音录音整理、校订的听译文本，不是游戏内置本地化。`texts/ja.tsv`、`texts/en.tsv`、`texts/ko.tsv` 中非空的中文以外文本是游戏官方本地化文本，为对应配音显示字幕与图鉴而收录，权利归原权利人所有。角色名称、语音等仍归原权利方。文本只为字幕显示、图鉴浏览与无障碍用途提供，不属于 MIT 许可范围。设置界面内嵌两张截图素材，其中包含用户提供的背景插画与游戏实机画面；仓库不含游戏音频、模型或游戏本体。详见 [DATA-NOTICE.md](DATA-NOTICE.md)。
 - 《白银之城》及所有相关名称、文本归其权利人所有。本项目是非官方的粉丝 mod，与原开发/发行方无关。
