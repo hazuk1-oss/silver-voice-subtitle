@@ -54,7 +54,15 @@ struct SubtitleSettings {
     bool langZh = true;
     bool langEn = true;
     bool langKo = true;
+    std::string displayLang = "zh";  // subtitle text language, independent of the voice
 };
+
+static const char* const kDisplayCodes[4] = { "zh", "ja", "en", "ko" };
+
+static bool validDisplayLang(const std::string& v)
+{
+    return v == "zh" || v == "ja" || v == "en" || v == "ko";
+}
 
 static int clampInt(int v, int lo, int hi)
 {
@@ -68,6 +76,7 @@ static SubtitleSettings normalized(SubtitleSettings s)
     s.backing = clampInt(s.backing, 0, 100);
     s.posX = clampInt(s.posX, 0, 100);
     s.bottomTenths = clampInt(s.bottomTenths, 0, 900);
+    if (!validDisplayLang(s.displayLang)) s.displayLang = "zh";
     return s;
 }
 
@@ -76,7 +85,8 @@ static bool sameSettings(const SubtitleSettings& a, const SubtitleSettings& b)
     return a.fontScale == b.fontScale && a.outline == b.outline &&
            a.backing == b.backing && a.posX == b.posX &&
            a.bottomTenths == b.bottomTenths && a.langJa == b.langJa &&
-           a.langZh == b.langZh && a.langEn == b.langEn && a.langKo == b.langKo;
+           a.langZh == b.langZh && a.langEn == b.langEn && a.langKo == b.langKo &&
+           a.displayLang == b.displayLang;
 }
 
 static std::wstring module_dir()
@@ -125,6 +135,7 @@ static SubtitleSettings loadSettings(const std::wstring& path)
         else if (strcmp(key, "lang_zh") == 0)            s.langZh = atoi(val) != 0;
         else if (strcmp(key, "lang_en") == 0)            s.langEn = atoi(val) != 0;
         else if (strcmp(key, "lang_ko") == 0)            s.langKo = atoi(val) != 0;
+        else if (strcmp(key, "display_lang") == 0)       s.displayLang = val;
     }
     return normalized(s);
 }
@@ -142,6 +153,7 @@ static bool saveSettings(const std::wstring& path, const SubtitleSettings& in)
     fprintf(f, "# position_x: 0 (left) - 50 (center) - 100 (right)\r\n");
     fprintf(f, "# bottom_pct: distance of subtitle bottom from screen bottom, percent of screen height\r\n");
     fprintf(f, "# voice-language subtitle switches: 1 on, 0 off\r\n");
+    fprintf(f, "# display_lang: zh (reviewed listening text), ja / en / ko (official game text)\r\n");
     fprintf(f, "font_size=%d\r\n", s.fontScale);
     fprintf(f, "outline=%d\r\n", s.outline);
     fprintf(f, "backing=%d\r\n", s.backing);
@@ -151,6 +163,7 @@ static bool saveSettings(const std::wstring& path, const SubtitleSettings& in)
     fprintf(f, "lang_zh=%d\r\n", s.langZh ? 1 : 0);
     fprintf(f, "lang_en=%d\r\n", s.langEn ? 1 : 0);
     fprintf(f, "lang_ko=%d\r\n", s.langKo ? 1 : 0);
+    fprintf(f, "display_lang=%s\r\n", s.displayLang.c_str());
     bool ok = fflush(f) == 0;
     ok = (fclose(f) == 0) && ok;
     if (!ok) { DeleteFileW(tmp.c_str()); return false; }
@@ -685,6 +698,14 @@ static const int kLangChipY = 29;
 static const int kLangChipW = 50;
 static const int kLangChipH = 26;
 static const int kLangChipGap = 6;
+// Independent subtitle DISPLAY language (single choice): Chinese reviewed
+// listening text, or the game's official Japanese / English / Korean text.
+// It sits as a second quiet row under the voice-pack filters.
+static const int kDisplayChipX = 782;
+static const int kDisplayChipY = 81;
+static const int kDisplayChipW = 50;
+static const int kDisplayChipH = 26;
+static const int kDisplayChipGap = 6;
 static const int kBtnY = 536;
 static const int kBtnH = 48;
 static const int kBtnCloseX = 760;
@@ -712,7 +733,7 @@ static const int kModalMinX = 490;
 static const int kModalMinW = 148;
 static const int kModalCloseX = 650;
 static const int kModalCloseW = 166;
-static const wchar_t* kUiVersion = L"v1.0.0";
+static const wchar_t* kUiVersion = L"v1.0.1";
 
 // Voice Atlas layout. The catalogue shows all companions at once, with the two
 // protagonist voice sets kept in their own smaller row below. The detail view
@@ -764,6 +785,8 @@ struct UiState {
     int hoverSlider = -1;
     int hoverLang = -1;
     int pressedLang = -1;
+    int hoverDisplay = -1;
+    int pressedDisplay = -1;
     bool hoverWinClose = false;
     int hoverModal = -1;
     int pressedButton = -1;
@@ -821,6 +844,22 @@ static bool langEnabled(const SubtitleSettings& s, int idx)
         case 2: return s.langEn;
         default: return s.langKo;
     }
+}
+
+static const wchar_t* displayLabel(int idx)
+{
+    switch (idx) {
+        case 0: return L"中";
+        case 1: return L"日";
+        case 2: return L"英";
+        default: return L"韩";
+    }
+}
+
+static int displayLangIndex(const SubtitleSettings& s)
+{
+    for (int i = 0; i < 4; i++) if (s.displayLang == kDisplayCodes[i]) return i;
+    return 0;
 }
 
 static UiState* g_ui = nullptr;
@@ -1154,11 +1193,9 @@ static bool loadVoiceAtlas()
 // Compact voice-language switch: filled brass means "show subtitles for this
 // voice pack", frosted outline means muted. It uses the same inlaid materials
 // as the sliders and buttons instead of a separate control style.
-static void drawLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+static void drawChoiceChip(Graphics& g, REAL x, REAL y, REAL w, REAL h,
+                           const wchar_t* label, bool on, bool hover, bool pressed)
 {
-    const REAL x = (REAL)(kLangChipX + idx * (kLangChipW + kLangChipGap));
-    const REAL y = (REAL)kLangChipY;
-    const REAL w = (REAL)kLangChipW, h = (REAL)kLangChipH;
     const REAL sink = pressed ? 1.0f : 0.0f;
     GraphicsPath path;
     addRoundRect(path, RectF(x, y + sink, w, h), h * 0.5f);
@@ -1177,7 +1214,21 @@ static void drawLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed
         g.DrawPath(&rim, &path);
     }
     Color ink = on ? rgba(255, 250, 238, 252) : rgba(85, 53, 30, hover ? 252 : 232);
-    uiText(g, langLabel(idx), 12.4f, FontStyleBold, ink, x, y + sink, w, h, StringAlignmentCenter);
+    uiText(g, label, 12.4f, FontStyleBold, ink, x, y + sink, w, h, StringAlignmentCenter);
+}
+
+static void drawLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+{
+    drawChoiceChip(g, (REAL)(kLangChipX + idx * (kLangChipW + kLangChipGap)),
+                   (REAL)kLangChipY, (REAL)kLangChipW, (REAL)kLangChipH,
+                   langLabel(idx), on, hover, pressed);
+}
+
+static void drawDisplayChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+{
+    drawChoiceChip(g, (REAL)(kDisplayChipX + idx * (kDisplayChipW + kDisplayChipGap)),
+                   (REAL)kDisplayChipY, (REAL)kDisplayChipW, (REAL)kDisplayChipH,
+                   displayLabel(idx), on, hover, pressed);
 }
 
 static void drawSlider(Graphics& g, const UiState& ui, int idx)
@@ -1362,6 +1413,19 @@ static void drawModal(Graphics& g, const UiState& ui)
 
 // Last-resort look if the embedded artwork is ever missing from a custom build:
 // an abstract dusk scene that still exercises the subtitle contrast.
+// Preview copy follows the selected subtitle DISPLAY language. The Chinese
+// sample stays the project's reviewed listening line (identical in old and new
+// UI); the other three are the game's official localized lines for the same
+// Cinderella greeting, shown here to demonstrate that display language is
+// independent from which voice packs are switched on above.
+static const wchar_t* previewSample(const SubtitleSettings& s)
+{
+    if (s.displayLang == "ja") return L"暗い所は苦手ですか？わたしの炎で照らしましょう。";
+    if (s.displayLang == "en") return L"Afraid of the dark? I shall light the way for you.";
+    if (s.displayLang == "ko") return L"어두운 게 싫으신가요? 제가 비춰 드릴게요";
+    return L"真话与谎言，善意与伪饰……如今，我不会再被其所困。";
+}
+
 static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
 {
     const RectF& card = kPreviewCard;
@@ -1489,7 +1553,7 @@ static void drawAbstractPreviewFallback(Graphics& g, const UiState& ui)
            x + 47.0f, y + 18.0f, 72.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
-    static const std::wstring sample = L"真话与谎言，善意与伪饰……如今，我不会再被其所困。";
+    std::wstring sample = previewSample(ui.s);
     int base = 28;
     int px = (base * ui.s.fontScale + 50) / 100;
     if (px < 12) px = 12;
@@ -1554,7 +1618,7 @@ static void drawPreview(Graphics& g, const UiState& ui)
     // Scale and percentages are derived from the monitor maths in
     // computeLayout()/overlayOrigin(): 378px preview height stands in for a
     // 1080p frame, so 100% type is 11px here (31px at 1080p).
-    static const std::wstring sample = L"真话与谎言，善意与伪饰……如今，我不会再被其所困。";
+    std::wstring sample = previewSample(ui.s);
     int base = 11;
     int px = (base * ui.s.fontScale + 50) / 100;
     if (px < 8) px = 8;
@@ -1639,6 +1703,16 @@ static void drawSettings(Graphics& g, const UiState& ui)
     for (int i = 0; i < 4; i++) {
         drawLangChip(g, i, langEnabled(ui.s, i), ui.hoverLang == i || ui.pressedLang == i,
                      ui.pressedLang == i);
+    }
+    // Second row: one subtitle display language, independent of the voice
+    // filters. Brass fill marks the current single choice.
+    uiText(g, L"字幕语言", 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+           702.0f, (REAL)kDisplayChipY, 70.0f, (REAL)kDisplayChipH);
+    int chosenDisplay = displayLangIndex(ui.s);
+    for (int i = 0; i < 4; i++) {
+        drawDisplayChip(g, i, i == chosenDisplay,
+                        ui.hoverDisplay == i || ui.pressedDisplay == i,
+                        ui.pressedDisplay == i);
     }
 
     drawPreview(g, ui);
@@ -2157,6 +2231,16 @@ static int hitLangChip(REAL x, REAL y)
     return -1;
 }
 
+static int hitDisplayChip(REAL x, REAL y)
+{
+    if (y < (REAL)kDisplayChipY - 3.0f || y > (REAL)(kDisplayChipY + kDisplayChipH + 3)) return -1;
+    for (int i = 0; i < 4; i++) {
+        REAL cx = (REAL)(kDisplayChipX + i * (kDisplayChipW + kDisplayChipGap));
+        if (x >= cx && x <= cx + kDisplayChipW) return i;
+    }
+    return -1;
+}
+
 static bool hitAtlasBack(REAL x, REAL y)
 {
     return x >= (REAL)kAtlasBackX - 2.0f && x <= (REAL)(kAtlasBackX + kAtlasBackW) + 2.0f &&
@@ -2294,10 +2378,12 @@ static void openConfirmClose(UiState& ui, HWND hwnd)
     ui.pressedModal = -1;
     ui.pressedButton = -1;
     ui.pressedLang = -1;
+    ui.pressedDisplay = -1;
     ui.activeSlider = -1;
     ui.hoverButton = -1;
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
+    ui.hoverDisplay = -1;
     ui.hoverWinClose = false;
     clearAtlasHover(ui);
     clearAtlasPressed(ui);
@@ -2312,6 +2398,7 @@ static void dismissConfirmClose(UiState& ui)
     ui.hoverButton = -1;
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
+    ui.hoverDisplay = -1;
     ui.hoverWinClose = false;
     clearAtlasHover(ui);
 }
@@ -2349,11 +2436,13 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
     hitButton(ui, x, y, hb);
     int hs = hitSlider(x, y);
     int hl = hitLangChip(x, y);
+    int hd = hitDisplayChip(x, y);
     bool hc = hitWinClose(x, y);
-    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hc != ui.hoverWinClose) {
+    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hd != ui.hoverDisplay || hc != ui.hoverWinClose) {
         ui.hoverButton = hb;
         ui.hoverSlider = hs;
         ui.hoverLang = hl;
+        ui.hoverDisplay = hd;
         ui.hoverWinClose = hc;
         InvalidateRect(hwnd, NULL, FALSE);
     }
@@ -2381,7 +2470,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             ScreenToClient(hwnd, &p);
             REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
             if (!ui.confirmClose && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
-                (ui.atlasOpen ? !hitAtlasBack(x, y) : hitLangChip(x, y) < 0)) return HTCAPTION;
+                (ui.atlasOpen ? !hitAtlasBack(x, y) : (hitLangChip(x, y) < 0 && hitDisplayChip(x, y) < 0))) return HTCAPTION;
             return HTCLIENT;
         }
         case WM_PAINT: {
@@ -2468,6 +2557,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            int display = hitDisplayChip((REAL)p.x, (REAL)p.y);
+            if (display >= 0) {
+                ui.pressedDisplay = display;
+                ui.hoverDisplay = display;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             int btn = -1;
             if (hitButton(ui, (REAL)p.x, (REAL)p.y, btn)) {
                 ui.pressedButton = btn;
@@ -2504,11 +2601,12 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
-            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
                 ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
+                ui.hoverDisplay = -1;
                 ui.hoverWinClose = false;
                 ui.hoverModal = -1;
                 clearAtlasHover(ui);
@@ -2595,6 +2693,18 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if (ui.pressedDisplay >= 0) {
+                int pressed = ui.pressedDisplay;
+                ui.pressedDisplay = -1;
+                ReleaseCapture();
+                if (hitDisplayChip((REAL)up.x, (REAL)up.y) == pressed) {
+                    ui.s.displayLang = kDisplayCodes[pressed];
+                    ui.dirty = !sameSettings(ui.s, ui.saved);
+                    ui.feedback = 0;
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             if (ui.pressedModal >= 0) {
                 int pressed = ui.pressedModal;
                 ui.pressedModal = -1;
@@ -2630,11 +2740,12 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         }
         case WM_CAPTURECHANGED:
-            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedModal >= 0 ||
+            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedModal >= 0 ||
                 ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
                 ui.pressedLang = -1;
+                ui.pressedDisplay = -1;
                 ui.pressedModal = -1;
                 clearAtlasPressed(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -2672,7 +2783,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     return TRUE;
                 }
                 int b;
-                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
+                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitDisplayChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
                     SetCursor(LoadCursorW(NULL, IDC_HAND));
                     return TRUE;
                 }

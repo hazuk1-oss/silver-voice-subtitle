@@ -57,8 +57,22 @@ typedef struct {
     uint32_t mediaId;
     uint32_t displayMs;
     uint8_t  langMask;          /* one bit per voice language */
+    int      officialIdx;       /* 1-based row in subs_official.tsv, 0 none */
     wchar_t  text[VSUB_TEXT_MAX];
 } VsubEntry;
+
+/* Official display text is independent of the voice pack. These rows are
+ * loaded from subs_official.tsv and addressed by the actual runtime
+ * (eventId, mediaId), so choosing display=English while playing Japanese
+ * never changes voice matching. Missing rows fall back to the reviewed
+ * Chinese listening text in VsubEntry.text. */
+typedef struct {
+    uint32_t id;
+    uint32_t mediaId;
+    wchar_t  ja[VSUB_TEXT_MAX];
+    wchar_t  en[VSUB_TEXT_MAX];
+    wchar_t  ko[VSUB_TEXT_MAX];
+} VsubOfficial;
 
 typedef struct {
     int      active;
@@ -104,6 +118,8 @@ extern int g_hook_enabled[4];
 static HMODULE g_self;
 static VsubEntry g_entries[VSUB_MAX];
 static int g_entry_n;
+static VsubOfficial g_official[VSUB_MAX];
+static int g_official_n;
 static VsubShared* g_shared;
 static HANDLE g_mapping;
 static FnEventFromPlaying g_event_from_playing;
@@ -135,6 +151,9 @@ static volatile LONG g_best_count;
 /* Enabled voice-language bits: 1 ja, 2 zh, 4 en, 8 ko. Reloaded live from
  * settings.ini so the switches in the settings panel take effect immediately. */
 static volatile LONG g_lang_mask = 15;
+/* Display-language bit: 1 ja, 2 zh, 4 en, 8 ko. Independent from the voice
+ * mask above. Default: Chinese reviewed listening text. */
+static volatile LONG g_display_lang = 2;
 static DWORD g_overlay_pid;
 static DWORD g_overlay_err;
 static int g_counter_ok;
@@ -269,8 +288,8 @@ static void write_status(const char* note)
     DWORD wrote = 0;
     dir_file(path, L"vsub_status.txt");
     n = snprintf(buf, sizeof(buf),
-"SilverVoice subtitle core v14 (four voice languages + live switches)\r\n"
-        "entries=%d voice_lang_mask=%ld (ja=1 zh=2 en=4 ko=8)\r\n"
+"SilverVoice subtitle core v15 (four voice languages + independent display language)\r\n"
+        "entries=%d official_rows=%d voice_lang_mask=%ld display_lang=%ld (ja=1 zh=2 en=4 ko=8)\r\n"
         "captures=%ld media_captures=%ld fallback_captures=%ld unresolved=%ld\r\n"
         "candidates=%ld mismatches=%ld pending=%ld poll_ticks=%ld\r\n"
         "last_playing=%lu last_event=%lu last_media=%lu last_node=%lu\r\n"
@@ -280,7 +299,7 @@ static void write_status(const char* note)
         "hook_create=%d,%d,%d,%d hook_enabled=%d,%d,%d,%d\r\n"
         "overlay_pid=%lu overlay_err=%lu\r\n"
         "note=%s\r\n",
-        g_entry_n, (long)g_lang_mask,
+        g_entry_n, g_official_n, (long)g_lang_mask, (long)g_display_lang,
         (long)g_captures, (long)g_media_captures, (long)g_fallback_captures, (long)g_unresolved,
         (long)g_candidates, (long)g_mismatches, (long)g_pending_count, (long)g_poll_ticks,
         (unsigned long)g_last_playing, (unsigned long)g_last_event,
@@ -333,17 +352,20 @@ static void load_lang_settings(void)
     char* data;
     char* p;
     LONG mask = 15;
+    LONG display = 2;
     dir_file(path, L"settings.ini");
     h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                     NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE) {
         InterlockedExchange(&g_lang_mask, 15);
+        InterlockedExchange(&g_display_lang, 2);
         return;
     }
     size = GetFileSize(h, NULL);
     if (size == INVALID_FILE_SIZE || size > 65536u) {
         CloseHandle(h);
         InterlockedExchange(&g_lang_mask, 15);
+        InterlockedExchange(&g_display_lang, 2);
         return;
     }
     data = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)size + 1u);
@@ -368,6 +390,12 @@ static void load_lang_settings(void)
             if (bit) {
                 while (v < end && (*v == ' ' || *v == '\t')) v++;
                 if (v >= end || *v != '1') mask &= ~(LONG)bit;
+            } else if (keyLen == 12 && memcmp(p, "display_lang", 12) == 0) {
+                while (v < end && (*v == ' ' || *v == '\t')) v++;
+                if (end - v >= 2 && v[0] == 'z' && v[1] == 'h') display = 2;
+                else if (end - v >= 2 && v[0] == 'j' && v[1] == 'a') display = 1;
+                else if (end - v >= 2 && v[0] == 'e' && v[1] == 'n') display = 4;
+                else if (end - v >= 2 && v[0] == 'k' && v[1] == 'o') display = 8;
             }
         }
         if (!nl) break;
@@ -375,6 +403,7 @@ static void load_lang_settings(void)
     }
     HeapFree(GetProcessHeap(), 0, data);
     InterlockedExchange(&g_lang_mask, mask);
+    InterlockedExchange(&g_display_lang, display);
 }
 
 /* Table format: lang <TAB> event_id <TAB> media_id(wem) <TAB> display_ms <TAB> UTF-8 text.
@@ -433,6 +462,7 @@ static void load_table(void)
                     g_entries[g_entry_n].mediaId = media;
                     g_entries[g_entry_n].displayMs = ms;
                     g_entries[g_entry_n].langMask = langMask;
+                    g_entries[g_entry_n].officialIdx = 0;
                     memcpy(g_entries[g_entry_n].text, wtext, (SIZE_T)(wn + 1) * sizeof(wchar_t));
                     g_entry_n++;
                 }
@@ -442,6 +472,96 @@ static void load_table(void)
         p = nl + 1;
     }
     HeapFree(GetProcessHeap(), 0, data);
+}
+
+static int copy_text_column(wchar_t* dst, const char* start, const char* end)
+{
+    int n;
+    if (end <= start) { dst[0] = 0; return 0; }
+    n = MultiByteToWideChar(CP_UTF8, 0, start, (int)(end - start), dst, VSUB_TEXT_MAX - 1);
+    if (n <= 0) { dst[0] = 0; return 0; }
+    dst[n] = 0;
+    return n;
+}
+
+/* Optional companion table:
+ * event_id <TAB> media_id(wem) <TAB> official_ja <TAB> official_en <TAB> official_ko
+ * Only runtime rows that have official localized dialogue appear here. */
+static void load_official_table(void)
+{
+    wchar_t path[MAX_PATH];
+    HANDLE h;
+    DWORD size, got = 0;
+    char* data;
+    char* p;
+    g_official_n = 0;
+    dir_file(path, L"subs_official.tsv");
+    h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                    OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return;
+    size = GetFileSize(h, NULL);
+    if (size == INVALID_FILE_SIZE || size == 0 || size > 8u * 1024u * 1024u) { CloseHandle(h); return; }
+    data = (char*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, (SIZE_T)size + 1u);
+    if (!data) { CloseHandle(h); return; }
+    (void)ReadFile(h, data, size, &got, NULL);
+    CloseHandle(h);
+    data[got] = 0;
+    p = data;
+    while (*p && g_official_n < VSUB_MAX) {
+        char* nl = strchr(p, '\n');
+        char* end = nl ? nl : p + strlen(p);
+        char* c1; char* c2; char* c3; char* c4;
+        uint32_t id = 0, media = 0;
+        while (end > p && (end[-1] == '\r' || end[-1] == '\n')) end--;
+        if (end > p && *p != '#') {
+            c1 = memchr(p, '\t', (size_t)(end - p));
+            c2 = c1 ? memchr(c1 + 1, '\t', (size_t)(end - c1 - 1)) : NULL;
+            c3 = c2 ? memchr(c2 + 1, '\t', (size_t)(end - c2 - 1)) : NULL;
+            c4 = c3 ? memchr(c3 + 1, '\t', (size_t)(end - c3 - 1)) : NULL;
+            if (c1 && c2 && c3 && c4 &&
+                parse_u32(p, (size_t)(c1 - p), &id) &&
+                parse_u32(c1 + 1, (size_t)(c2 - c1 - 1), &media) && id && media) {
+                VsubOfficial* o = &g_official[g_official_n];
+                if (copy_text_column(o->ja, c2 + 1, c3) > 0 &&
+                    copy_text_column(o->en, c3 + 1, c4) > 0 &&
+                    copy_text_column(o->ko, c4 + 1, end) > 0) {
+                    o->id = id;
+                    o->mediaId = media;
+                    g_official_n++;
+                }
+            }
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    HeapFree(GetProcessHeap(), 0, data);
+    {
+        int i;
+        for (i = 0; i < g_entry_n; i++) {
+            int j;
+            for (j = 0; j < g_official_n; j++) {
+                if (g_entries[i].id == g_official[j].id &&
+                    g_entries[i].mediaId == g_official[j].mediaId) {
+                    g_entries[i].officialIdx = j + 1;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+static const wchar_t* displayed_text(const VsubEntry* e)
+{
+    LONG lang = g_display_lang;
+    if (lang != 2 && e->officialIdx > 0 && e->officialIdx <= g_official_n) {
+        const VsubOfficial* o = &g_official[e->officialIdx - 1];
+        if (lang == 1 && o->ja[0]) return o->ja;
+        if (lang == 4 && o->en[0]) return o->en;
+        if (lang == 8 && o->ko[0]) return o->ko;
+    }
+    /* Chinese is zh listening text; so is the fallback for rows without an
+     * official translation in the selected display language. */
+    return e->text;
 }
 
 static int event_known(uint32_t id)
@@ -473,7 +593,7 @@ static VsubEntry* find_fallback(uint32_t id)
     for (i = 0; i < g_entry_n; i++) {
         if (g_entries[i].id != id || !(g_entries[i].langMask & enabled)) continue;
         if (!first) first = &g_entries[i];
-        else if (wcscmp(first->text, g_entries[i].text) != 0) return NULL;
+        else if (wcscmp(displayed_text(first), displayed_text(&g_entries[i])) != 0) return NULL;
     }
     return first;
 }
@@ -514,7 +634,7 @@ static void publish(const VsubEntry* e, const VsubPending* p, int32_t rc, int mo
     s->version = VSUB_SHARED_VER;
     s->eventId = e->id;
     s->displayMs = e->displayMs;
-    wcsncpy(s->text, e->text, VSUB_TEXT_MAX - 1);
+    wcsncpy(s->text, displayed_text(e), VSUB_TEXT_MAX - 1);
     s->text[VSUB_TEXT_MAX - 1] = 0;
     s->serial = ++g_serial;
     InterlockedIncrement(&s->seq);
@@ -534,7 +654,7 @@ static void publish(const VsubEntry* e, const VsubPending* p, int32_t rc, int mo
     g_last_event = e->id;
 
     timestamp(stamp, sizeof(stamp));
-    un = WideCharToMultiByte(CP_UTF8, 0, e->text, -1, u8, sizeof(u8), NULL, NULL);
+    un = WideCharToMultiByte(CP_UTF8, 0, displayed_text(e), -1, u8, sizeof(u8), NULL, NULL);
     if (un < 1) { u8[0] = 0; un = 1; }
     n = snprintf(line, sizeof(line),
         "%s\t%s\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%ld\t%d\t%s\r\n",
@@ -818,6 +938,7 @@ __declspec(dllexport) int vsub_start(void)
     if (InterlockedCompareExchange(&g_started, 1, 0) != 0) return 0;
     dir_from_module();
     load_table();
+    load_official_table();
     load_lang_settings();
     reset_log(L"vsub_captures.txt",
         "time\tkind\trel_ms\tserial\tplaying_id\tevent_id\tmedia_id\taudio_node_id\tdisplay_ms\trc\tattempts\ttext\r\n");
