@@ -68,6 +68,7 @@ Copy-Item -LiteralPath (Join-Path $OutDir 'overlay.exe') -Destination (Join-Path
 Write-Host '[3/3] Copying runtime files ...'
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\Scripts\main.lua') -Destination $scriptDir -Force
 Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\subs.tsv') -Destination $OutDir -Force
+Copy-Item -LiteralPath (Join-Path $root 'mod\VoiceSubtitle\voice_atlas.tsv') -Destination $OutDir -Force
 
 Write-Host ''
 Write-Host "Build complete: $OutDir"

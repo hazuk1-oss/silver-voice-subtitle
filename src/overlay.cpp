@@ -692,6 +692,8 @@ static const int kBtnResetX = 844;
 static const int kBtnResetW = 128;
 static const int kBtnSaveX = 984;
 static const int kBtnSaveW = 180;
+static const int kBtnAtlasX = 620;
+static const int kBtnAtlasW = 124;
 static const REAL kWinCloseCX = 1152.0f;
 static const REAL kWinCloseCY = 50.0f;
 static const REAL kWinCloseR = 18.0f;
@@ -710,6 +712,38 @@ static const int kModalMinW = 148;
 static const int kModalCloseX = 650;
 static const int kModalCloseW = 166;
 static const wchar_t* kUiVersion = L"v1.0.0";
+
+// Voice Atlas layout. The catalogue shows all companions at once, with the two
+// protagonist voice sets kept in their own smaller row below. The detail view
+// is a master/detail browser: voice categories on the left, readable lines on
+// the right with wheel/keyboard scrolling.
+static const int kAtlasBackX = 962;
+static const int kAtlasBackY = 29;
+static const int kAtlasBackW = 148;
+static const int kAtlasBackH = 38;
+static const int kAtlasGridX = 46;
+static const int kAtlasGridY = 160;
+static const int kAtlasCardW = 268;
+static const int kAtlasCardH = 58;
+static const int kAtlasCardGapX = 11;
+static const int kAtlasCardGapY = 9;
+static const int kAtlasGridCols = 4;
+static const int kAtlasSpecialY = 526;
+static const REAL kAtlasLeftX = 46.0f;
+static const REAL kAtlasTopY = 132.0f;
+static const REAL kAtlasLeftW = 274.0f;
+static const REAL kAtlasRightX = 334.0f;
+static const REAL kAtlasRightW = 818.0f;
+static const REAL kAtlasPaneH = 460.0f;
+static const REAL kAtlasLinesTop = 210.0f;
+static const REAL kAtlasLinesBottom = 568.0f;
+static const REAL kAtlasLinesLeft = 364.0f;
+static const REAL kAtlasLinesRight = 1124.0f;
+static const int kAtlasCatX = 70;
+static const int kAtlasCatY = 282;
+static const int kAtlasCatW = 226;
+static const int kAtlasCatH = 32;
+static const int kAtlasCatPitch = 38;
 
 struct UiState {
     SubtitleSettings s;
@@ -733,6 +767,18 @@ struct UiState {
     double scale = 1.0;
     std::wstring status;
     bool statusError = false;
+    // Voice Atlas overlay. Settings below stay untouched while browsing.
+    bool atlasOpen = false;
+    int atlasChar = -1;       // -1 = character index; >=0 = detail view of g_atlas[atlasChar]
+    int atlasCat = 0;
+    int atlasHoverCard = -1;
+    int atlasPressedCard = -1;
+    int atlasHoverCat = -1;
+    int atlasPressedCat = -1;
+    bool atlasHoverBack = false;
+    bool atlasPressedBack = false;
+    int atlasScroll = 0;
+    int atlasMaxScroll = 0;
 };
 
 static const wchar_t* langLabel(int idx)
@@ -920,6 +966,116 @@ static Bitmap* uiGameFrame()
     return cached;
 }
 
+// ---------------------------------------------------------------------------
+// Voice Atlas (read-only companion data: voice_atlas.tsv next to the exe)
+// ---------------------------------------------------------------------------
+
+struct AtlasCategory {
+    std::wstring key;
+    std::wstring label;
+    std::vector<std::wstring> lines;
+};
+
+struct AtlasChar {
+    std::wstring code;
+    std::wstring name;
+    std::wstring role;
+    bool protagonist = false;
+    std::vector<AtlasCategory> cats;
+    int recordings = 0;
+    int totalLines() const
+    {
+        int n = 0;
+        for (size_t i = 0; i < cats.size(); i++) n += (int)cats[i].lines.size();
+        return n;
+    }
+};
+
+static std::vector<AtlasChar> g_atlas;
+static bool g_atlasTried = false;
+
+static std::wstring utf8ToWide(const std::string& s)
+{
+    if (s.empty()) return std::wstring();
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), NULL, 0);
+    if (n <= 0) return std::wstring();
+    std::wstring out((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &out[0], n);
+    return out;
+}
+
+static bool loadVoiceAtlas()
+{
+    if (g_atlasTried) return !g_atlas.empty();
+    g_atlasTried = true;
+    std::wstring path = module_dir() + L"\\voice_atlas.tsv";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size <= 0 || size > 8 * 1024 * 1024) { fclose(f); return false; }
+    std::string raw((size_t)size, '\0');
+    size_t got = fread(&raw[0], 1, (size_t)size, f);
+    fclose(f);
+    raw.resize(got);
+    if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF &&
+        (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF) {
+        raw.erase(0, 3);
+    }
+    size_t start = 0;
+    while (start < raw.size()) {
+        size_t end = raw.find('\n', start);
+        if (end == std::string::npos) end = raw.size();
+        std::string line = raw.substr(start, end - start);
+        start = end + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> col;
+        size_t p = 0;
+        for (;;) {
+            size_t tab = line.find('\t', p);
+            if (tab == std::string::npos) { col.push_back(line.substr(p)); break; }
+            col.push_back(line.substr(p, tab - p));
+            p = tab + 1;
+        }
+        if (col.size() < 7) continue;
+        const std::string& code = col[0];
+        AtlasChar* ch = nullptr;
+        if (!g_atlas.empty() && g_atlas.back().code == utf8ToWide(code)) ch = &g_atlas.back();
+        if (!ch) {
+            // Characters arrive grouped in the generated file. Find by code in
+            // case a future hand-edited file interleaves rows.
+            std::wstring wcode = utf8ToWide(code);
+            for (size_t i = 0; i < g_atlas.size(); i++)
+                if (g_atlas[i].code == wcode) { ch = &g_atlas[i]; break; }
+            if (!ch) {
+                g_atlas.push_back(AtlasChar());
+                ch = &g_atlas.back();
+                ch->code = wcode;
+                ch->name = utf8ToWide(col[1]);
+                ch->role = utf8ToWide(col[2]);
+                ch->protagonist = col[3] == "protagonist";
+            }
+        }
+        std::wstring wkey = utf8ToWide(col[4]);
+        if (ch->cats.empty() || ch->cats.back().key != wkey) {
+            AtlasCategory cat;
+            cat.key = wkey;
+            cat.label = utf8ToWide(col[5]);
+            ch->cats.push_back(cat);
+        }
+        ch->recordings++;
+        std::wstring wtxt = utf8ToWide(col[6]);
+        std::vector<std::wstring>& lines = ch->cats.back().lines;
+        // Several Wwise variants reuse the same official line (for example the
+        // same battle bark for different triggers). Keep the recording count,
+        // but list the reader-facing line once per category.
+        if (std::find(lines.begin(), lines.end(), wtxt) == lines.end()) lines.push_back(wtxt);
+    }
+    return !g_atlas.empty();
+}
+
 // Compact voice-language switch: filled brass means "show subtitles for this
 // voice pack", frosted outline means muted. It uses the same inlaid materials
 // as the sliders and buttons instead of a separate control style.
@@ -1035,6 +1191,25 @@ static void drawButton(Graphics& g, int x, int y, int w, int h, const std::wstri
         Pen sheen(rgba(255, 225, 205, pressed ? 80 : 120), 1.0f);
         g.DrawPath(&sheen, &p);
         uiText(g, label, 16.0f, FontStyleBold, rgba(255, 248, 238), (REAL)x, (REAL)y + sink + (pressed ? 1.0f : 0.0f), (REAL)w, (REAL)h, StringAlignmentCenter);
+    } else if (kind == 3) {
+        // Shelf action: a soft frosted brass plate that sits between the quiet
+        // secondary links and the single primary save button.
+        addRoundRect(p, RectF(r.X, r.Y + sink + (pressed ? 1.0f : 2.0f), r.Width, r.Height), 14.0f);
+        SolidBrush shadow(rgba(82, 51, 28, pressed ? 26 : 42));
+        g.FillPath(&shadow, &p);
+        addRoundRect(p, RectF(r.X, r.Y + sink, r.Width, r.Height), 14.0f);
+        LinearGradientBrush fill(PointF(0.0f, r.Y), PointF(0.0f, r.Y + r.Height),
+                                 pressed ? rgba(240, 219, 186, 224) : (hover ? rgba(255, 249, 236, 238) : rgba(255, 246, 229, 214)),
+                                 pressed ? rgba(225, 193, 149, 224) : (hover ? rgba(246, 228, 196, 236) : rgba(244, 224, 190, 210)));
+        g.FillPath(&fill, &p);
+        Pen rim(rgba(146, 94, 43, hover ? 200 : 150), hover ? 1.35f : 1.0f);
+        g.DrawPath(&rim, &p);
+        SolidBrush mark(rgba(136, 86, 40, 238));
+        const REAL cx = r.X + 21.0f, cy = r.Y + sink + r.Height * 0.5f;
+        PointF gem[] = { PointF(cx, cy - 4.2f), PointF(cx + 4.2f, cy), PointF(cx, cy + 4.2f), PointF(cx - 4.2f, cy) };
+        g.FillPolygon(&mark, gem, 4);
+        uiText(g, label, 15.2f, FontStyleBold, rgba(74, 44, 23, 252),
+               (REAL)x + 4.0f, (REAL)y + sink, (REAL)w, (REAL)h, StringAlignmentCenter);
     } else {
         // Secondary actions are quiet until pointed at.
         addRoundRect(p, RectF(r.X, r.Y + sink, r.Width, r.Height), 12.0f);
@@ -1420,6 +1595,8 @@ static void drawSettings(Graphics& g, const UiState& ui)
     ULONGLONG now = GetTickCount64();
     bool restoredNow = ui.feedback == 1 && now < ui.feedbackUntil;
     bool savedNow = ui.feedback == 2 && now < ui.feedbackUntil;
+    drawButton(g, kBtnAtlasX, kBtnY, kBtnAtlasW, kBtnH, L"语音图鉴", 3,
+               ui.hoverButton == 3, ui.pressedButton == 3);
     drawButton(g, kBtnCloseX, kBtnY, kBtnCloseW, kBtnH, L"关闭", 0,
                ui.hoverButton == 0, ui.pressedButton == 0);
     drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, L"恢复默认", 0,
@@ -1458,6 +1635,379 @@ static void drawSettings(Graphics& g, const UiState& ui)
     if (ui.confirmClose) drawModal(g, ui);
 }
 
+// ---------------------------------------------------------------------------
+// Voice Atlas drawing
+// ---------------------------------------------------------------------------
+
+static RectF atlasCardRect(int idx)
+{
+    int official = 0, protagonist = 0;
+    for (int i = 0; i < (int)g_atlas.size(); i++) {
+        bool isPro = g_atlas[i].protagonist;
+        int pos = isPro ? protagonist++ : official++;
+        if (i == idx) {
+            if (isPro) {
+                return RectF((REAL)(kAtlasGridX + pos * (kAtlasCardW + kAtlasCardGapX)),
+                             (REAL)kAtlasSpecialY, (REAL)kAtlasCardW, (REAL)kAtlasCardH);
+            }
+            int col = pos % kAtlasGridCols, row = pos / kAtlasGridCols;
+            return RectF((REAL)(kAtlasGridX + col * (kAtlasCardW + kAtlasCardGapX)),
+                         (REAL)(kAtlasGridY + row * (kAtlasCardH + kAtlasCardGapY)),
+                         (REAL)kAtlasCardW, (REAL)kAtlasCardH);
+        }
+    }
+    return RectF(-1000.0f, -1000.0f, 1.0f, 1.0f);
+}
+
+static void atlasPane(Graphics& g, const RectF& rect, REAL alphaTop, REAL alphaBottom)
+{
+    GraphicsPath shadowPath;
+    addRoundRect(shadowPath, RectF(rect.X, rect.Y + 8.0f, rect.Width, rect.Height), 24.0f);
+    SolidBrush shadow(rgba(56, 34, 22, 34));
+    g.FillPath(&shadow, &shadowPath);
+    GraphicsPath p;
+    addRoundRect(p, rect, 24.0f);
+    LinearGradientBrush fill(PointF(rect.X, rect.Y), PointF(rect.X, rect.Y + rect.Height),
+                             rgba(255, 251, 245, alphaTop), rgba(255, 245, 236, alphaBottom));
+    g.FillPath(&fill, &p);
+    Pen rim(rgba(255, 255, 255, 186), 1.2f);
+    g.DrawPath(&rim, &p);
+}
+
+static void drawAtlasHeader(Graphics& g, const UiState& ui)
+{
+    Bitmap* backdrop = uiBackdrop();
+    if (backdrop && backdrop->GetLastStatus() == Ok) {
+        g.DrawImage(backdrop, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
+        SolidBrush veil(rgba(255, 248, 242, 42));
+        g.FillRectangle(&veil, RectF(0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH));
+    } else {
+        LinearGradientBrush base(PointF(0.0f, 0.0f), PointF((REAL)kUIW, (REAL)kUIH),
+                                 rgba(246, 235, 222), rgba(224, 208, 190));
+        g.FillRectangle(&base, 0.0f, 0.0f, (REAL)kUIW, (REAL)kUIH);
+    }
+    PointF diamond[] = { PointF(50.0f, 25.0f), PointF(56.0f, 31.0f), PointF(50.0f, 37.0f), PointF(44.0f, 31.0f) };
+    SolidBrush brassMark(rgba(112, 73, 36));
+    g.FillPolygon(&brassMark, diamond, 4);
+    uiText(g, L"SILVERVOICE   ·   VOICE ATLAS", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
+           65.0f, 21.0f, 420.0f, 20.0f);
+    uiText(g, L"语音图鉴", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f,
+           StringAlignmentNear, uiSerifFamily());
+    int total = 0, unique = 0, official = 0, pro = 0;
+    for (size_t i = 0; i < g_atlas.size(); i++) {
+        total += g_atlas[i].recordings;
+        unique += g_atlas[i].totalLines();
+        if (g_atlas[i].protagonist) pro++; else official++;
+    }
+    wchar_t sub[256];
+    _snwprintf(sub, 255, L"收录 %d 位同行者与 %d 组主角声线  ·  %d 条语音 · %d 句独立台词  ·  点击角色查看分类",
+               official, pro, total, unique);
+    uiText(g, sub, 14.0f, FontStyleRegular, rgba(42, 29, 23, 252), 49.0f, 97.0f, 900.0f, 22.0f);
+
+    // Same window chrome as settings; the atlas simply offers its own way back.
+    if (ui.hoverWinClose) {
+        SolidBrush closeHover(rgba(255, 252, 246, 128));
+        g.FillEllipse(&closeHover, kWinCloseCX - 18.0f, kWinCloseCY - 18.0f, 36.0f, 36.0f);
+    }
+    Pen closePen(rgba(52, 36, 28, ui.hoverWinClose ? 250 : 198), 1.55f);
+    g.DrawLine(&closePen, kWinCloseCX - 4.5f, kWinCloseCY - 4.5f, kWinCloseCX + 4.5f, kWinCloseCY + 4.5f);
+    g.DrawLine(&closePen, kWinCloseCX + 4.5f, kWinCloseCY - 4.5f, kWinCloseCX - 4.5f, kWinCloseCY + 4.5f);
+    Pen headerRule(rgba(89, 62, 45, 58), 1.0f);
+    g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
+
+    drawButton(g, kAtlasBackX, kAtlasBackY, kAtlasBackW, kAtlasBackH,
+               ui.atlasChar >= 0 ? L"←  返回角色" : L"←  返回设置", 0,
+               ui.atlasHoverBack, ui.atlasPressedBack);
+}
+
+static void drawAtlasList(Graphics& g, const UiState& ui)
+{
+    // Section heading: a brass tick, quiet tracked title, rule and count.
+    auto heading = [&](REAL y, const wchar_t* title, const wchar_t* note, REAL noteW) {
+        SolidBrush tick(rgba(134, 86, 39, 244));
+        g.FillRectangle(&tick, (REAL)kAtlasGridX, y + 5.0f, 2.5f, 12.0f);
+        uiText(g, title, 13.2f, FontStyleBold, rgba(99, 60, 25, 250), kAtlasGridX + 13.0f, y - 3.0f, 200.0f, 24.0f);
+        Pen rule(rgba(93, 64, 45, 46), 1.0f);
+        g.DrawLine(&rule, kAtlasGridX + 112.0f, y + 10.0f, (REAL)kUIW - 36.0f - noteW, y + 10.0f);
+        if (note && *note) {
+            uiText(g, note, 12.2f, FontStyleBold, rgba(83, 54, 34, 244),
+                   (REAL)kUIW - 48.0f - noteW, y - 3.0f, noteW, 24.0f, StringAlignmentFar);
+        }
+    };
+    heading(134.0f, L"同行者", L"19 位可收录角色  ·  按角色编号排列", 300.0f);
+    heading(502.0f, L"主角侦探", L"同一人的两组声线  ·  不计入同行者", 300.0f);
+
+    for (int i = 0; i < (int)g_atlas.size(); i++) {
+        const AtlasChar& ch = g_atlas[i];
+        RectF r = atlasCardRect(i);
+        bool hover = ui.atlasHoverCard == i;
+        bool pressed = ui.atlasPressedCard == i;
+        REAL sink = pressed ? 1.0f : 0.0f;
+        GraphicsPath shadowPath;
+        addRoundRect(shadowPath, RectF(r.X, r.Y + 3.0f, r.Width, r.Height), 17.0f);
+        SolidBrush shadow(rgba(71, 46, 30, hover ? 50 : 32));
+        g.FillPath(&shadow, &shadowPath);
+        GraphicsPath path;
+        addRoundRect(path, RectF(r.X, r.Y + sink, r.Width, r.Height), 17.0f);
+        LinearGradientBrush fill(PointF(r.X, r.Y), PointF(r.X, r.Y + r.Height),
+                                 pressed ? rgba(247, 233, 210, 234) : (hover ? rgba(255, 253, 248, 246) : rgba(255, 250, 244, 224)),
+                                 pressed ? rgba(238, 217, 186, 234) : (hover ? rgba(252, 241, 222, 244) : rgba(252, 240, 223, 218)));
+        g.FillPath(&fill, &path);
+        Pen rim(hover ? rgba(153, 100, 50, 198) : rgba(255, 255, 255, 190), hover ? 1.35f : 1.1f);
+        g.DrawPath(&rim, &path);
+
+        // Brass monogram seal. It is typographic, not a stand-in for official
+        // character portraits, so no external artwork is required.
+        const REAL mx = r.X + 31.0f, my = r.Y + sink + 29.0f;
+        SolidBrush sealShadow(rgba(91, 56, 29, 34));
+        g.FillEllipse(&sealShadow, mx - 18.0f, my - 17.0f, 38.0f, 38.0f);
+        LinearGradientBrush sealFill(PointF(mx, my - 18.0f), PointF(mx, my + 18.0f),
+                                     ch.protagonist ? rgba(253, 232, 220, 238) : rgba(251, 233, 199, 236),
+                                     ch.protagonist ? rgba(235, 197, 174, 232) : rgba(226, 194, 145, 232));
+        g.FillEllipse(&sealFill, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
+        Pen sealRim(rgba(151, 100, 52, 158), 1.25f);
+        g.DrawEllipse(&sealRim, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
+        std::wstring glyph;
+        if (ch.protagonist) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
+        else glyph = ch.name.substr(0, 1);
+        uiText(g, glyph, 19.0f, FontStyleBold, rgba(86, 52, 26, 246), mx - 18.0f, my - 18.0f, 36.0f, 36.0f,
+               StringAlignmentCenter, uiSerifFamily());
+
+        uiText(g, ch.name, 17.4f, FontStyleBold, rgba(42, 30, 24, 248), r.X + 62.0f, r.Y + sink + 7.0f,
+               140.0f, 24.0f);
+        std::wstring sub = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
+        uiText(g, sub, 11.8f, FontStyleRegular, rgba(82, 57, 42, 242), r.X + 62.0f, r.Y + sink + 31.0f,
+               120.0f, 18.0f);
+        wchar_t countText[32];
+        _snwprintf(countText, 31, L"%d 句", ch.totalLines());
+        uiText(g, countText, 12.0f, FontStyleBold, rgba(116, 70, 29, hover ? 255 : 244),
+               r.X + r.Width - 76.0f, r.Y + sink + 8.0f, 62.0f, 20.0f, StringAlignmentFar);
+        // Tiny chevron, brighter on hover: a non-colour cue that the card opens.
+        Pen arrow(hover ? rgba(129, 79, 35, 230) : rgba(126, 86, 51, 128), 1.55f);
+        const REAL ax = r.X + r.Width - 22.0f, ay = r.Y + sink + 37.0f;
+        g.DrawLine(&arrow, ax - 4.0f, ay - 4.0f, ax, ay);
+        g.DrawLine(&arrow, ax, ay, ax - 4.0f, ay + 4.0f);
+    }
+}
+
+static void wrapAtlasLine(Graphics& g, const std::wstring& text, Font& font, REAL maxW,
+                          std::vector<std::wstring>& out)
+{
+    if (text.empty()) { out.push_back(L""); return; }
+    StringFormat measureFmt(StringFormat::GenericTypographic());
+    measureFmt.SetFormatFlags(measureFmt.GetFormatFlags() | StringFormatFlagsNoWrap |
+                              StringFormatFlagsMeasureTrailingSpaces);
+    std::wstring cur;
+    for (size_t i = 0; i < text.size();) {
+        size_t len = 1;
+        if (i + 1 < text.size() && text[i] >= 0xD800 && text[i] <= 0xDBFF) len = 2;
+        std::wstring candidate = cur + text.substr(i, len);
+        RectF layout;
+        g.MeasureString(candidate.c_str(), (INT)candidate.size(), &font, PointF(0.0f, 0.0f), &measureFmt, &layout);
+        if (cur.empty() || layout.Width <= maxW) {
+            cur = candidate;
+            i += len;
+        } else {
+            // Never start a wrapped line with closing punctuation.
+            const wchar_t* noStart = L"，。、；：！？）》」』】…—”’";
+            if (len == 1 && wcschr(noStart, text[i]) && cur.size() > 1) {
+                wchar_t carry = cur[cur.size() - 1];
+                cur.erase(cur.size() - 1);
+                out.push_back(cur);
+                cur.clear();
+                cur += carry;
+                cur += text[i];
+                i++;
+            } else {
+                out.push_back(cur);
+                cur = text.substr(i, len);
+                i += len;
+            }
+        }
+    }
+    if (!cur.empty()) out.push_back(cur);
+}
+
+static void drawAtlasDetail(Graphics& g, UiState& ui)
+{
+    if (ui.atlasChar < 0 || ui.atlasChar >= (int)g_atlas.size()) { ui.atlasChar = -1; return; }
+    const AtlasChar& ch = g_atlas[ui.atlasChar];
+    if (ui.atlasCat < 0 || ui.atlasCat >= (int)ch.cats.size()) { ui.atlasCat = 0; ui.atlasScroll = 0; }
+    const AtlasCategory& cat = ch.cats[ui.atlasCat];
+
+    const RectF leftPane(kAtlasLeftX, kAtlasTopY, kAtlasLeftW, kAtlasPaneH);
+    const RectF rightPane(kAtlasRightX, kAtlasTopY, kAtlasRightW, kAtlasPaneH);
+    atlasPane(g, leftPane, 232.0f, 214.0f);
+    atlasPane(g, rightPane, 236.0f, 222.0f);
+
+    wchar_t codeLine[96];
+    _snwprintf(codeLine, 95, L"%s   ·   %s", ch.code.c_str(), ch.protagonist ? L"主角声线" : L"同行者");
+    uiText(g, codeLine, 11.3f, FontStyleBold, rgba(112, 72, 36, 238), 70.0f, 148.0f, 220.0f, 18.0f);
+    uiText(g, ch.name, 30.0f, FontStyleBold, rgba(42, 29, 23), 69.0f, 169.0f, 166.0f, 45.0f,
+           StringAlignmentNear, uiSerifFamily());
+
+    // Identity seal on the left panel.
+    const REAL mx = 268.0f, my = 193.0f;
+    SolidBrush sealShadow(rgba(85, 52, 28, 32));
+    g.FillEllipse(&sealShadow, mx - 35.0f + 1.0f, my - 33.0f, 72.0f, 72.0f);
+    LinearGradientBrush sealFill(PointF(mx, my - 34.0f), PointF(mx, my + 34.0f),
+                                 ch.protagonist ? rgba(253, 232, 220, 242) : rgba(252, 235, 204, 240),
+                                 ch.protagonist ? rgba(235, 197, 174, 236) : rgba(226, 194, 145, 236));
+    g.FillEllipse(&sealFill, mx - 34.0f, my - 34.0f, 68.0f, 68.0f);
+    Pen sealRim(rgba(151, 100, 52, 170), 1.4f);
+    g.DrawEllipse(&sealRim, mx - 34.0f, my - 34.0f, 68.0f, 68.0f);
+    std::wstring glyph;
+    if (ch.protagonist) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
+    else glyph = ch.name.substr(0, 1);
+    uiText(g, glyph, 34.0f, FontStyleBold, rgba(86, 52, 26, 246), mx - 34.0f, my - 34.0f, 68.0f, 68.0f,
+           StringAlignmentCenter, uiSerifFamily());
+
+    std::wstring roleLine = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
+    wchar_t stat[64];
+    _snwprintf(stat, 63, L"  ·  %d 条语音 · %d 句台词", ch.recordings, ch.totalLines());
+    roleLine += stat;
+    uiText(g, roleLine, 12.8f, FontStyleRegular, rgba(103, 67, 38, 236), 70.0f, 220.0f, 230.0f, 20.0f);
+    Pen divider(rgba(94, 66, 48, 46), 1.0f);
+    g.DrawLine(&divider, 70.0f, 252.0f, 296.0f, 252.0f);
+    uiText(g, L"语音分类", 13.2f, FontStyleBold, rgba(99, 60, 25, 250), 70.0f, 259.0f, 140.0f, 22.0f);
+    wchar_t catCount[64];
+    _snwprintf(catCount, 63, L"%d 类", (int)ch.cats.size());
+    uiText(g, catCount, 12.2f, FontStyleRegular, rgba(95, 68, 50, 222), 220.0f, 259.0f, 76.0f, 22.0f,
+           StringAlignmentFar);
+
+    for (int i = 0; i < (int)ch.cats.size(); i++) {
+        REAL y = (REAL)(kAtlasCatY + i * kAtlasCatPitch);
+        bool sel = i == ui.atlasCat;
+        bool hover = ui.atlasHoverCat == i;
+        bool pressed = ui.atlasPressedCat == i;
+        REAL sink = pressed ? 1.0f : 0.0f;
+        RectF r((REAL)kAtlasCatX, y + sink, (REAL)kAtlasCatW, (REAL)kAtlasCatH);
+        GraphicsPath p;
+        addRoundRect(p, r, 11.0f);
+        if (sel) {
+            LinearGradientBrush fill(PointF(r.X, r.Y), PointF(r.X, r.Y + r.Height),
+                                     pressed ? rgba(193, 134, 67, 244) : rgba(214, 164, 94, 244),
+                                     pressed ? rgba(159, 102, 45, 242) : rgba(176, 121, 56, 242));
+            g.FillPath(&fill, &p);
+            Pen rim(rgba(255, 244, 218, hover ? 148 : 112), 1.0f);
+            g.DrawPath(&rim, &p);
+            // Small ivory notch confirms the selection without relying on fill.
+            SolidBrush notch(rgba(255, 247, 230, 244));
+            g.FillEllipse(&notch, r.X + 11.0f, r.Y + r.Height * 0.5f - 2.2f, 4.4f, 4.4f);
+            uiText(g, ch.cats[i].label, 13.4f, FontStyleBold, rgba(255, 250, 238, 252),
+                   r.X + 22.0f, r.Y, r.Width - 74.0f, r.Height);
+            wchar_t n[24];
+            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines.size());
+            uiText(g, n, 12.2f, FontStyleBold, rgba(255, 247, 230, 236), r.X + r.Width - 50.0f, r.Y, 36.0f, r.Height,
+                   StringAlignmentFar);
+        } else {
+            SolidBrush fill(hover ? rgba(255, 252, 245, 206) : rgba(255, 250, 243, 112));
+            g.FillPath(&fill, &p);
+            if (hover) {
+                Pen rim(rgba(150, 101, 54, 120), 1.0f);
+                g.DrawPath(&rim, &p);
+            }
+            uiText(g, ch.cats[i].label, 13.4f, FontStyleRegular, rgba(66, 45, 32, hover ? 255 : 238),
+                   r.X + 14.0f, r.Y, r.Width - 66.0f, r.Height);
+            wchar_t n[24];
+            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines.size());
+            uiText(g, n, 12.2f, FontStyleBold, rgba(119, 77, 42, hover ? 250 : 212), r.X + r.Width - 50.0f, r.Y, 36.0f, r.Height,
+                   StringAlignmentFar);
+        }
+    }
+
+    // Right pane: active category and wrapped, scrollable lines.
+    uiText(g, cat.label, 21.0f, FontStyleBold, rgba(48, 34, 26, 248), kAtlasLinesLeft - 2.0f, 147.0f, 420.0f, 32.0f);
+    Font lineFont(uiSansFamily(), 16.2f, FontStyleRegular, UnitPixel);
+    struct WrappedRow { std::vector<std::wstring> segs; REAL height; };
+    std::vector<WrappedRow> rows;
+    REAL totalH = 0.0f;
+    const REAL lineH = 28.0f, rowGap = 13.0f;
+    const REAL availW = kAtlasLinesRight - (kAtlasLinesLeft + 36.0f);
+    for (size_t i = 0; i < cat.lines.size(); i++) {
+        WrappedRow row;
+        wrapAtlasLine(g, cat.lines[i], lineFont, availW, row.segs);
+        row.height = (REAL)row.segs.size() * lineH + rowGap;
+        rows.push_back(row);
+        totalH += row.height;
+    }
+    const REAL viewH = kAtlasLinesBottom - kAtlasLinesTop;
+    const REAL contentH = std::max(totalH - rowGap + 4.0f, 0.0f);
+    ui.atlasMaxScroll = (int)std::ceil(std::max(0.0f, contentH - viewH));
+    if (ui.atlasMaxScroll < 0) ui.atlasMaxScroll = 0;
+    if (ui.atlasScroll < 0) ui.atlasScroll = 0;
+    if (ui.atlasScroll > ui.atlasMaxScroll) ui.atlasScroll = ui.atlasMaxScroll;
+
+    wchar_t rightInfo[96];
+    if (ui.atlasMaxScroll > 0)
+        _snwprintf(rightInfo, 95, L"%d 句台词  ·  滚轮或方向键浏览", (int)cat.lines.size());
+    else
+        _snwprintf(rightInfo, 95, L"%d 句台词", (int)cat.lines.size());
+    uiText(g, rightInfo, 12.6f, FontStyleRegular, rgba(99, 70, 48, 232),
+           kAtlasLinesRight - 300.0f, 147.0f, 300.0f, 32.0f, StringAlignmentFar);
+    Pen rule(rgba(94, 66, 48, 44), 1.0f);
+    g.DrawLine(&rule, kAtlasLinesLeft - 2.0f, 192.0f, kAtlasLinesRight, 192.0f);
+
+    GraphicsState saved = g.Save();
+    g.SetClip(RectF(kAtlasLinesLeft - 4.0f, kAtlasLinesTop - 1.0f,
+                    kAtlasLinesRight - kAtlasLinesLeft + 8.0f, viewH + 2.0f));
+    REAL y = kAtlasLinesTop - (REAL)ui.atlasScroll;
+    for (int i = 0; i < (int)rows.size(); i++) {
+        const WrappedRow& row = rows[i];
+        REAL bottom = y + row.height;
+        if (bottom >= kAtlasLinesTop - 2.0f && y <= kAtlasLinesBottom + 2.0f) {
+            wchar_t num[16];
+            _snwprintf(num, 15, L"%02d", i + 1);
+            uiText(g, num, 12.2f, FontStyleBold, rgba(150, 101, 52, 232),
+                   kAtlasLinesLeft, y + 1.0f, 28.0f, lineH, StringAlignmentFar);
+            for (size_t j = 0; j < row.segs.size(); j++) {
+                uiText(g, row.segs[j], 16.2f, FontStyleRegular, rgba(45, 33, 27, 248),
+                       kAtlasLinesLeft + 36.0f, y + (REAL)j * lineH, availW + 4.0f, lineH);
+            }
+            if (i + 1 < (int)rows.size()) {
+                Pen sep(rgba(94, 66, 48, 30), 1.0f);
+                g.DrawLine(&sep, kAtlasLinesLeft, bottom - 5.0f, kAtlasLinesRight, bottom - 5.0f);
+            }
+        }
+        y = bottom;
+    }
+    g.Restore(saved);
+
+    if (ui.atlasMaxScroll > 0) {
+        const REAL barX = kAtlasRightX + kAtlasRightW - 21.0f;
+        SolidBrush track(rgba(102, 73, 51, 36));
+        g.FillRectangle(&track, barX, kAtlasLinesTop, 4.0f, viewH);
+        REAL visFrac = std::min(1.0f, viewH / std::max(viewH, contentH));
+        REAL thumbH = std::max(34.0f, viewH * visFrac);
+        REAL travel = viewH - thumbH;
+        REAL t = ui.atlasMaxScroll > 0 ? (REAL)ui.atlasScroll / (REAL)ui.atlasMaxScroll : 0.0f;
+        SolidBrush thumb(rgba(155, 104, 55, 158));
+        g.FillRectangle(&thumb, barX - 0.5f, kAtlasLinesTop + travel * t, 5.0f, thumbH);
+    }
+}
+
+static void drawAtlas(Graphics& g, UiState& ui)
+{
+    drawAtlasHeader(g, ui);
+    if (g_atlas.empty()) {
+        GraphicsPath p;
+        RectF r(340.0f, 242.0f, 520.0f, 150.0f);
+        addRoundRect(p, r, 24.0f);
+        SolidBrush fill(rgba(255, 251, 245, 242));
+        g.FillPath(&fill, &p);
+        uiText(g, L"还没有找到语音图鉴数据", 22.0f, FontStyleBold, rgba(48, 34, 26), r.X, r.Y + 34.0f, r.Width, 34.0f,
+               StringAlignmentCenter, uiSerifFamily());
+        uiText(g, L"请确认 voice_atlas.tsv 与 settings.exe 放在同一个文件夹。", 14.2f, FontStyleRegular,
+               rgba(79, 53, 36, 238), r.X, r.Y + 82.0f, r.Width, 24.0f, StringAlignmentCenter);
+    } else if (ui.atlasChar < 0) {
+        ui.atlasMaxScroll = 0;
+        drawAtlasList(g, ui);
+    } else {
+        drawAtlasDetail(g, ui);
+    }
+    if (ui.confirmClose) drawModal(g, ui);
+}
+
 static bool saveUiSettings(HWND hwnd, UiState& ui)
 {
     if (!saveSettings(config_path(), ui.s)) {
@@ -1476,6 +2026,7 @@ static bool hitButton(const UiState& ui, REAL x, REAL y, int& which)
     (void)ui;
     (void)x;
     if (y < (REAL)kBtnY - 4.0f || y > (REAL)(kBtnY + kBtnH + 4)) return false;
+    if (x >= kBtnAtlasX && x <= kBtnAtlasX + kBtnAtlasW) { which = 3; return true; }
     if (x >= kBtnCloseX && x <= kBtnCloseX + kBtnCloseW) { which = 0; return true; }
     if (x >= kBtnResetX && x <= kBtnResetX + kBtnResetW) { which = 1; return true; }
     if (x >= kBtnSaveX && x <= kBtnSaveX + kBtnSaveW) { which = 2; return true; }
@@ -1509,6 +2060,53 @@ static int hitLangChip(REAL x, REAL y)
         if (x >= cx && x <= cx + kLangChipW) return i;
     }
     return -1;
+}
+
+static bool hitAtlasBack(REAL x, REAL y)
+{
+    return x >= (REAL)kAtlasBackX - 2.0f && x <= (REAL)(kAtlasBackX + kAtlasBackW) + 2.0f &&
+           y >= (REAL)kAtlasBackY - 3.0f && y <= (REAL)(kAtlasBackY + kAtlasBackH) + 3.0f;
+}
+
+static int hitAtlasCard(REAL x, REAL y)
+{
+    for (int i = 0; i < (int)g_atlas.size(); i++) {
+        RectF r = atlasCardRect(i);
+        if (x >= r.X && x <= r.X + r.Width && y >= r.Y && y <= r.Y + r.Height) return i;
+    }
+    return -1;
+}
+
+static int hitAtlasCat(const UiState& ui, REAL x, REAL y)
+{
+    if (ui.atlasChar < 0 || ui.atlasChar >= (int)g_atlas.size()) return -1;
+    int count = (int)g_atlas[ui.atlasChar].cats.size();
+    if (x < (REAL)kAtlasCatX - 3.0f || x > (REAL)(kAtlasCatX + kAtlasCatW) + 3.0f) return -1;
+    for (int i = 0; i < count; i++) {
+        REAL top = (REAL)(kAtlasCatY + i * kAtlasCatPitch);
+        if (y >= top - 2.0f && y <= top + (REAL)kAtlasCatH + 2.0f) return i;
+    }
+    return -1;
+}
+
+static void clearAtlasHover(UiState& ui)
+{
+    ui.atlasHoverCard = -1;
+    ui.atlasHoverCat = -1;
+    ui.atlasHoverBack = false;
+}
+
+static void clearAtlasPressed(UiState& ui)
+{
+    ui.atlasPressedCard = -1;
+    ui.atlasPressedCat = -1;
+    ui.atlasPressedBack = false;
+}
+
+static void clampAtlasScroll(UiState& ui)
+{
+    if (ui.atlasScroll < 0) ui.atlasScroll = 0;
+    if (ui.atlasScroll > ui.atlasMaxScroll) ui.atlasScroll = ui.atlasMaxScroll;
 }
 
 static bool hitWinClose(REAL x, REAL y)
@@ -1568,6 +2166,8 @@ static void openConfirmClose(UiState& ui, HWND hwnd)
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
     ui.hoverWinClose = false;
+    clearAtlasHover(ui);
+    clearAtlasPressed(ui);
     InvalidateRect(hwnd, NULL, FALSE);
 }
 
@@ -1580,6 +2180,7 @@ static void dismissConfirmClose(UiState& ui)
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
     ui.hoverWinClose = false;
+    clearAtlasHover(ui);
 }
 
 static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
@@ -1589,6 +2190,21 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
         hitModalButton(ui, x, y, hm);
         if (hm != ui.hoverModal) {
             ui.hoverModal = hm;
+            InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return;
+    }
+    if (ui.atlasOpen) {
+        bool hc = hitWinClose(x, y);
+        bool hb = hitAtlasBack(x, y);
+        int card = -1, cat = -1;
+        if (ui.atlasChar < 0) card = hitAtlasCard(x, y);
+        else cat = hitAtlasCat(ui, x, y);
+        if (hb != ui.atlasHoverBack || card != ui.atlasHoverCard || cat != ui.atlasHoverCat || hc != ui.hoverWinClose) {
+            ui.atlasHoverBack = hb;
+            ui.atlasHoverCard = card;
+            ui.atlasHoverCat = cat;
+            ui.hoverWinClose = hc;
             InvalidateRect(hwnd, NULL, FALSE);
         }
         return;
@@ -1629,7 +2245,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             ScreenToClient(hwnd, &p);
             REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
             if (!ui.confirmClose && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
-                hitLangChip(x, y) < 0) return HTCAPTION;
+                (ui.atlasOpen ? !hitAtlasBack(x, y) : hitLangChip(x, y) < 0)) return HTCAPTION;
             return HTCLIENT;
         }
         case WM_PAINT: {
@@ -1644,7 +2260,8 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
             g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
             g.ScaleTransform((REAL)ui.scale, (REAL)ui.scale);
-            drawSettings(g, ui);
+            if (ui.atlasOpen) drawAtlas(g, ui);
+            else drawSettings(g, ui);
             HDC mem = CreateCompatibleDC(hdc);
             HBITMAP hbm = NULL;
             if (canvas.GetHBITMAP(Color(255, 22, 24, 30), &hbm) == Ok && hbm) {
@@ -1671,6 +2288,33 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             }
             if (hitWinClose((REAL)p.x, (REAL)p.y)) {
                 openConfirmClose(ui, hwnd);
+                return 0;
+            }
+            if (ui.atlasOpen) {
+                if (hitAtlasBack((REAL)p.x, (REAL)p.y)) {
+                    ui.atlasPressedBack = true;
+                    ui.atlasHoverBack = true;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+                if (ui.atlasChar < 0) {
+                    int card = hitAtlasCard((REAL)p.x, (REAL)p.y);
+                    if (card >= 0) {
+                        ui.atlasPressedCard = card;
+                        ui.atlasHoverCard = card;
+                        SetCapture(hwnd);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                } else {
+                    int cat = hitAtlasCat(ui, (REAL)p.x, (REAL)p.y);
+                    if (cat >= 0) {
+                        ui.atlasPressedCat = cat;
+                        ui.atlasHoverCat = cat;
+                        SetCapture(hwnd);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                }
                 return 0;
             }
             int chip = hitLangChip((REAL)p.x, (REAL)p.y);
@@ -1717,17 +2361,49 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
-            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverWinClose || ui.hoverModal != -1) {
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
+                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
                 ui.hoverWinClose = false;
                 ui.hoverModal = -1;
+                clearAtlasHover(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
         case WM_LBUTTONUP: {
             POINT up = logicalMouse(hwnd, l);
+            if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0) {
+                bool wasBack = ui.atlasPressedBack;
+                int card = ui.atlasPressedCard;
+                int cat = ui.atlasPressedCat;
+                clearAtlasPressed(ui);
+                ReleaseCapture();
+                if (wasBack && hitAtlasBack((REAL)up.x, (REAL)up.y)) {
+                    if (ui.atlasChar >= 0) {
+                        ui.atlasChar = -1;
+                        ui.atlasCat = 0;
+                        ui.atlasScroll = 0;
+                    } else {
+                        ui.atlasOpen = false;
+                        ui.atlasChar = -1;
+                        ui.atlasScroll = 0;
+                    }
+                } else if (card >= 0 && hitAtlasCard((REAL)up.x, (REAL)up.y) == card) {
+                    ui.atlasChar = card;
+                    ui.atlasCat = 0;
+                    ui.atlasScroll = 0;
+                    ui.feedback = 0;
+                } else if (cat >= 0 && hitAtlasCat(ui, (REAL)up.x, (REAL)up.y) == cat) {
+                    ui.atlasCat = cat;
+                    ui.atlasScroll = 0;
+                    ui.feedback = 0;
+                }
+                updateHover(ui, hwnd, (REAL)up.x, (REAL)up.y);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             if (ui.pressedButton >= 0) {
                 int pressed = ui.pressedButton;
                 ui.pressedButton = -1;
@@ -1735,7 +2411,18 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 int hit = -1;
                 bool over = hitButton(ui, (REAL)up.x, (REAL)up.y, hit) && hit == pressed;
                 if (over) {
-                    if (pressed == 0) {
+                    if (pressed == 3) {
+                        if (!ui.atlasOpen) {
+                            ui.atlasOpen = true;
+                            ui.atlasChar = -1;
+                            ui.atlasCat = 0;
+                            ui.atlasScroll = 0;
+                            ui.atlasMaxScroll = 0;
+                            clearAtlasHover(ui);
+                            clearAtlasPressed(ui);
+                            ui.hoverWinClose = false;
+                        }
+                    } else if (pressed == 0) {
                         openConfirmClose(ui, hwnd);
                         return 0;
                     } else if (pressed == 1) {
@@ -1797,14 +2484,28 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         }
         case WM_CAPTURECHANGED:
-            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedModal >= 0) {
+            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedModal >= 0 ||
+                ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
                 ui.pressedLang = -1;
                 ui.pressedModal = -1;
+                clearAtlasPressed(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
+        case WM_MOUSEWHEEL: {
+            if (ui.atlasOpen && !ui.confirmClose && ui.atlasChar >= 0) {
+                int delta = (short)HIWORD(w);
+                if (delta != 0) {
+                    ui.atlasScroll -= (delta / WHEEL_DELTA) * 84;
+                    clampAtlasScroll(ui);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                return 0;
+            }
+            break;
+        }
         case WM_SETCURSOR: {
             if (LOWORD(l) == HTCLIENT) {
                 POINT p;
@@ -1814,6 +2515,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 if (ui.confirmClose) {
                     int mb;
                     SetCursor(LoadCursorW(NULL, hitModalButton(ui, x, y, mb) ? IDC_HAND : IDC_ARROW));
+                    return TRUE;
+                }
+                if (ui.atlasOpen) {
+                    if (hitAtlasBack(x, y) || (ui.atlasChar < 0 && hitAtlasCard(x, y) >= 0) ||
+                        hitAtlasCat(ui, x, y) >= 0 || hitWinClose(x, y))
+                        SetCursor(LoadCursorW(NULL, IDC_HAND));
+                    else
+                        SetCursor(LoadCursorW(NULL, IDC_ARROW));
                     return TRUE;
                 }
                 int b;
@@ -1829,10 +2538,50 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         case WM_KEYDOWN:
             if (w == VK_ESCAPE) {
                 if (ui.confirmClose) { dismissConfirmClose(ui); InvalidateRect(hwnd, NULL, FALSE); }
+                else if (ui.atlasOpen) {
+                    if (ui.atlasChar >= 0) {
+                        ui.atlasChar = -1;
+                        ui.atlasCat = 0;
+                        ui.atlasScroll = 0;
+                    } else {
+                        ui.atlasOpen = false;
+                        ui.atlasScroll = 0;
+                    }
+                    clearAtlasHover(ui);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
                 else openConfirmClose(ui, hwnd);
                 return 0;
             }
-            if (!ui.confirmClose && w == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            if (ui.atlasOpen && !ui.confirmClose) {
+                if (w == VK_BACK) {
+                    if (ui.atlasChar >= 0) {
+                        ui.atlasChar = -1;
+                        ui.atlasCat = 0;
+                        ui.atlasScroll = 0;
+                        clearAtlasHover(ui);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                    return 0;
+                }
+                if (ui.atlasChar >= 0 && ui.atlasChar < (int)g_atlas.size()) {
+                    int count = (int)g_atlas[ui.atlasChar].cats.size();
+                    if (w == VK_UP) ui.atlasScroll -= 44;
+                    else if (w == VK_DOWN) ui.atlasScroll += 44;
+                    else if (w == VK_PRIOR) ui.atlasScroll -= 300;
+                    else if (w == VK_NEXT) ui.atlasScroll += 300;
+                    else if (w == VK_HOME) ui.atlasScroll = 0;
+                    else if (w == VK_END) ui.atlasScroll = ui.atlasMaxScroll;
+                    else if (w == VK_LEFT && ui.atlasCat > 0) { ui.atlasCat--; ui.atlasScroll = 0; }
+                    else if (w == VK_RIGHT && ui.atlasCat + 1 < count) { ui.atlasCat++; ui.atlasScroll = 0; }
+                    else return 0;
+                    clampAtlasScroll(ui);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+                return 0;
+            }
+            if (!ui.confirmClose && !ui.atlasOpen && w == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
                 if (saveUiSettings(hwnd, ui)) beginFeedback(ui, hwnd, 2, 2000);
                 return 0;
             }
@@ -1859,6 +2608,7 @@ static int runSettings(HINSTANCE hInst)
     UiState ui;
     ui.saved = loadSettings(config_path());
     ui.s = ui.saved;
+    loadVoiceAtlas();
     g_ui = &ui;
 
     // Scale the whole panel for high-DPI displays, but never larger than the
