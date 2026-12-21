@@ -49,6 +49,7 @@ Copy-Item -LiteralPath (Join-Path $src 'vsub.dll') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'overlay.exe') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'settings.exe') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'subs.tsv') -Destination $dst
+Copy-Item -LiteralPath (Join-Path $src 'subs_official.tsv') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'voice_atlas.tsv') -Destination $dst
 Copy-Item -LiteralPath (Join-Path $src 'Scripts\main.lua') -Destination (Join-Path $dst 'Scripts')
 if ($bak -and (Test-Path -LiteralPath (Join-Path $bak 'settings.ini') -PathType Leaf)) {

@@ -4,6 +4,76 @@
 
 当前正式版：`v1.0.0`（2026-12-22）。
 
+## 快速开始
+
+字幕安装并启动游戏后会自动显示。**mod 没有游戏内快捷键，也没有游戏内的设置按钮**；要调整字幕或打开语音图鉴，请到桌面上运行 mod 文件夹里的 `settings.exe`。
+
+### 怎么安装
+
+1. 先在 Steam 或游戏启动器里**完全退出游戏**。确认已安装 UE4SS 且它能正常加载 mod；本仓库不包含 UE4SS。若想看某种配音的字幕，还要先在游戏里下载好对应的语音包。
+2. 打开本项目的 [Releases](https://github.com/hazuk1-oss/silver-voice-subtitle/releases/latest) 页面，下载 `SilverVoice-v1.0.0-20261222.zip`，把压缩包**完整解压**到一个普通文件夹。
+3. 推荐运行解压目录里的 `install.ps1` 安装：可以直接双击，也可以打开 PowerShell 进入解压目录后执行下面的命令。把引号里的路径换成你的游戏 `Binaries\Win64` 目录（该目录里应能看到 `ue4ss` 文件夹）：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameWin64Dir "D:\Games\Silver Palace\SilverPalace\Binaries\Win64"
+   ```
+
+   安装脚本会备份旧版、复制 mod 文件、保留已有的 `settings.ini`，并在 `ue4ss\Mods\mods.txt` 里登记 `VoiceSubtitle : 1`。如果不想用脚本，也可以按下方「方式二：手动安装」复制文件夹并登记。
+4. 正常启动游戏。玩家角色在探索、待机、骑行或战斗中说话时，字幕会出现在屏幕下方，不需要按任何键。
+
+### 怎么打开 mod 界面
+
+1. 打开文件资源管理器，进入安装后的 mod 文件夹：
+
+   ```text
+   <游戏安装目录>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle
+   ```
+
+2. 双击里面的 **`settings.exe`**。这时桌面会打开「字幕设置」小窗；它不是游戏内菜单，也不需要先关闭游戏。**如果安装或更新时游戏已经在运行，请先完全退出并重新启动一次游戏**，让新版 `overlay.exe`、`vsub.dll` 和字幕表加载；之后改字号、位置、字幕语言等保存后约 0.2 秒生效，不用再重启。
+3. 在小窗里操作：
+   - 第一行「语音字幕」：点选哪些配音需要显示字幕（日配 / 中配 / 英配 / 韩配）。
+   - 第二行「字幕语言」：选择字幕文字显示成中文、日文、英文还是韩文；中文使用听译校订版，日、英、韩使用游戏官方文本。配音和字幕文字互不影响。
+   - 第三行「Language」：选择设置小窗自己的界面语言。点选后立即切换。
+   - 右侧五条滑杆：调字号、描边、背景暗化和字幕位置，左边实时预览。改完点右下角 **「保存并应用」** 才会写入设置并更新游戏字幕。
+   - 左下角 **「语音图鉴」**：点击进入图鉴。图鉴顶部「图鉴文本」可以切换中 / 日 / 英 / 韩文本；点一个角色卡片查看它的分类和台词；图鉴底部「修改字幕文件」会用记事本打开 `subs.tsv`，改完保存后重新开启游戏生效。
+4. 设置小窗右下角「关闭」会询问关闭或最小化；最小化只是把设置窗收进任务栏，游戏和字幕仍在运行。要卸载 mod，请先退出游戏，再按下方「卸载」操作。
+
+### English quick start
+
+SilverVoice adds readable subtitles for the player character's exploration, idle, riding and combat voice lines in the PC version of *Silver Palace*. Subtitles work with Japanese, Chinese, English or Korean voice packs. The subtitle text language is independent from the voice language: Chinese uses the project's reviewed transcription, while Japanese, English and Korean use the game's official localization text. The settings window itself can be displayed in Chinese, Japanese, English or Korean.
+
+**Install**
+
+1. Completely close the game (including the launcher's running game process). Make sure UE4SS is already installed and can load mods; UE4SS is **not** included in this project. Download the voice pack you want to hear inside the game first.
+2. Open the [Releases](https://github.com/hazuk1-oss/silver-voice-subtitle/releases/latest) page and download `SilverVoice-v1.0.0-20261222.zip`. Extract the **whole archive** to a normal folder; do not run files from inside the ZIP.
+3. The recommended way is to run `install.ps1` from the extracted folder. Either double-click it and paste your game's `Binaries\Win64` path when asked, or run this from PowerShell in the extracted folder (replace the example path with your own; the folder should contain a `ue4ss` directory):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1 -GameWin64Dir "D:\Games\Silver Palace\SilverPalace\Binaries\Win64"
+   ```
+
+   The script backs up any old version, copies the mod, keeps an existing `settings.ini`, and adds `VoiceSubtitle : 1` to `ue4ss\Mods\mods.txt` while preserving other entries. For a manual installation, copy the `VoiceSubtitle` folder from the archive to `<game>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle` and add `VoiceSubtitle : 1` to `mods.txt` in that `Mods` folder. The installed folder must contain `vsub.dll`, `overlay.exe`, `settings.exe`, `subs.tsv`, `subs_official.tsv`, `voice_atlas.tsv` and `Scripts\main.lua`.
+4. Start the game normally. Subtitles appear automatically near the bottom of the game's monitor when the player character speaks. No hotkey is needed.
+
+**Open the mod's settings and voice atlas**
+
+There is **no in-game hotkey or in-game button** for this mod. The interface is a separate desktop window:
+
+1. In File Explorer, open the installed mod folder:
+
+   ```text
+   <game>\SilverPalace\Binaries\Win64\ue4ss\Mods\VoiceSubtitle
+   ```
+
+2. Double-click **`settings.exe`**. The Subtitle Settings window opens on the desktop; the game can stay running. If you installed or updated while the game was already running, fully exit and restart the game once so it loads the new `vsub.dll`, `overlay.exe` and subtitle tables. After that, saving style, position or language changes updates the in-game overlay without restarting.
+3. Use the window:
+   - **Voices** (the top row of four switches) chooses which voice packs show subtitles: JPN, CHS, ENG, KOR. More than one may be enabled.
+   - **Text lang** (the second row) chooses the subtitle text language: ZH, JA, EN, KO. Chinese uses the reviewed transcription; Japanese, English and Korean use official game text. Voice switches and subtitle text language are independent.
+   - **Language** (the third row) changes the settings window's own display language. The four buttons are always written as 中文 / 日本語 / English / 한국어, and selecting one redraws the window immediately.
+   - The five sliders on the right adjust text size, outline, background dim, horizontal position and vertical position; the left pane previews the result. Click **Save & apply** at the bottom right to write the settings and apply them to the game. **Reset** restores the defaults; **Close** asks whether to close or minimize.
+   - Click **Voice Atlas** at the bottom left to browse all collected lines. Use the **Atlas text** buttons at the top of the atlas to switch between ZH / JA / EN / KO text; click a character card to see its categories and lines. The **Edit file** button at the bottom opens the active `subs.tsv` in Notepad. Save your edits and restart the game for in-game subtitles to reload them; reopen the settings window for the atlas to pick up edited ZH lines.
+4. To uninstall, close the game and run `uninstall.ps1` as described below. For troubleshooting, start with `vsub_status.txt` in the installed mod folder.
+
 ![字幕样式预览：屏幕下方的白色文字，带细描边和柔和阴影，没有背景框](docs/preview.png)
 
 ## 功能
@@ -174,7 +244,7 @@ mod/VoiceSubtitle/      可直接安装的 mod 文件夹
   settings.ini          保存设置后生成：配音字幕开关、display_lang、字号、描边、背景暗化、水平位置、距底部高度
   subs.tsv              听译字幕表：语音语言、事件编号、实际录音编号、显示时长、中文听译/回退文本
   subs_official.tsv     官方显示文本表：事件编号、实际录音编号、官方日文、英文、韩文
-  voice_atlas.tsv       语音图鉴数据：角色、职业、语音分类与听译校订版中文字幕文本
+  voice_atlas.tsv       语音图鉴数据：角色、职业、语音分类与中/日/英/韩文本（中文为听译校订版）
 src/                    C / C++ 源码
 assets/                 设置界面的背景与实机预览图（会嵌入 exe）
 tools/make-ui-assets.py 重新生成两张界面图片（可选）
