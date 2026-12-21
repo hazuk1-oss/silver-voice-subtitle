@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include <string>
 #include <algorithm>
+#include <array>
 #include <unordered_map>
 #include <vector>
 #include <cmath>
@@ -55,6 +56,7 @@ struct SubtitleSettings {
     bool langEn = true;
     bool langKo = true;
     std::string displayLang = "zh";  // subtitle text language, independent of the voice
+    std::string uiLang = "zh";       // settings / atlas interface language
 };
 
 static const char* const kDisplayCodes[4] = { "zh", "ja", "en", "ko" };
@@ -77,6 +79,7 @@ static SubtitleSettings normalized(SubtitleSettings s)
     s.posX = clampInt(s.posX, 0, 100);
     s.bottomTenths = clampInt(s.bottomTenths, 0, 900);
     if (!validDisplayLang(s.displayLang)) s.displayLang = "zh";
+    if (!validDisplayLang(s.uiLang)) s.uiLang = "zh";
     return s;
 }
 
@@ -86,7 +89,7 @@ static bool sameSettings(const SubtitleSettings& a, const SubtitleSettings& b)
            a.backing == b.backing && a.posX == b.posX &&
            a.bottomTenths == b.bottomTenths && a.langJa == b.langJa &&
            a.langZh == b.langZh && a.langEn == b.langEn && a.langKo == b.langKo &&
-           a.displayLang == b.displayLang;
+           a.displayLang == b.displayLang && a.uiLang == b.uiLang;
 }
 
 static std::wstring module_dir()
@@ -136,6 +139,7 @@ static SubtitleSettings loadSettings(const std::wstring& path)
         else if (strcmp(key, "lang_en") == 0)            s.langEn = atoi(val) != 0;
         else if (strcmp(key, "lang_ko") == 0)            s.langKo = atoi(val) != 0;
         else if (strcmp(key, "display_lang") == 0)       s.displayLang = val;
+        else if (strcmp(key, "ui_lang") == 0)            s.uiLang = val;
     }
     return normalized(s);
 }
@@ -154,6 +158,7 @@ static bool saveSettings(const std::wstring& path, const SubtitleSettings& in)
     fprintf(f, "# bottom_pct: distance of subtitle bottom from screen bottom, percent of screen height\r\n");
     fprintf(f, "# voice-language subtitle switches: 1 on, 0 off\r\n");
     fprintf(f, "# display_lang: zh (reviewed listening text), ja / en / ko (official game text)\r\n");
+    fprintf(f, "# ui_lang: settings interface language, zh / ja / en / ko\r\n");
     fprintf(f, "font_size=%d\r\n", s.fontScale);
     fprintf(f, "outline=%d\r\n", s.outline);
     fprintf(f, "backing=%d\r\n", s.backing);
@@ -164,6 +169,7 @@ static bool saveSettings(const std::wstring& path, const SubtitleSettings& in)
     fprintf(f, "lang_en=%d\r\n", s.langEn ? 1 : 0);
     fprintf(f, "lang_ko=%d\r\n", s.langKo ? 1 : 0);
     fprintf(f, "display_lang=%s\r\n", s.displayLang.c_str());
+    fprintf(f, "ui_lang=%s\r\n", s.uiLang.c_str());
     bool ok = fflush(f) == 0;
     ok = (fclose(f) == 0) && ok;
     if (!ok) { DeleteFileW(tmp.c_str()); return false; }
@@ -694,7 +700,7 @@ static const int kSliderTrackY[kSliderCount] = { 212, 268, 324, 428, 484 };
 // Voice-language subtitle switches sit in the quiet top row, between the
 // wordmark and the version capsule, so the control panel keeps its spacing.
 static const int kLangChipX = 782;
-static const int kLangChipY = 29;
+static const int kLangChipY = 18;
 static const int kLangChipW = 50;
 static const int kLangChipH = 26;
 static const int kLangChipGap = 6;
@@ -702,10 +708,21 @@ static const int kLangChipGap = 6;
 // listening text, or the game's official Japanese / English / Korean text.
 // It sits as a second quiet row under the voice-pack filters.
 static const int kDisplayChipX = 782;
-static const int kDisplayChipY = 81;
+static const int kDisplayChipY = 52;
 static const int kDisplayChipW = 50;
 static const int kDisplayChipH = 26;
 static const int kDisplayChipGap = 6;
+// Interface language is independent of both voice packs and subtitle text.
+static const int kUiLangChipX = 782;
+static const int kUiLangChipY = 86;
+static const int kUiLangChipW = 50;
+static const int kUiLangChipH = 26;
+static const int kUiLangChipGap = 6;
+static const int kAtlasLangChipX = 734;
+static const int kAtlasLangChipY = 35;
+static const int kAtlasLangChipW = 50;
+static const int kAtlasLangChipH = 26;
+static const int kAtlasLangChipGap = 6;
 static const int kBtnY = 536;
 static const int kBtnH = 48;
 static const int kBtnCloseX = 760;
@@ -787,6 +804,8 @@ struct UiState {
     int pressedLang = -1;
     int hoverDisplay = -1;
     int pressedDisplay = -1;
+    int hoverUiLang = -1;
+    int pressedUiLang = -1;
     bool hoverWinClose = false;
     int hoverModal = -1;
     int pressedButton = -1;
@@ -812,17 +831,52 @@ struct UiState {
     bool atlasPressedBack = false;
     bool atlasHoverEdit = false;
     bool atlasPressedEdit = false;
+    std::string atlasLang = "zh";
+    int atlasHoverLang = -1;
+    int atlasPressedLang = -1;
     int atlasScroll = 0;
     int atlasMaxScroll = 0;
 };
 
+static UiState* g_ui = nullptr;
+
+// Interface copy follows the selected interface language only. Subtitle text
+// and the language of Voice Atlas entries are separate choices.
+static const wchar_t* T(const wchar_t* zh, const wchar_t* ja, const wchar_t* en, const wchar_t* ko)
+{
+    if (g_ui) {
+        if (g_ui->s.uiLang == "ja") return ja;
+        if (g_ui->s.uiLang == "en") return en;
+        if (g_ui->s.uiLang == "ko") return ko;
+    }
+    return zh;
+}
+
+// Voice Atlas entry text follows the atlas's own language chip, which is
+// independent from the settings-window interface language.
+static const wchar_t* AL(const wchar_t* zh, const wchar_t* ja, const wchar_t* en, const wchar_t* ko)
+{
+    if (g_ui) {
+        if (g_ui->atlasLang == "ja") return ja;
+        if (g_ui->atlasLang == "en") return en;
+        if (g_ui->atlasLang == "ko") return ko;
+    }
+    return zh;
+}
+
+static int languageIndex(const std::string& code)
+{
+    for (int i = 0; i < 4; i++) if (code == kDisplayCodes[i]) return i;
+    return 0;
+}
+
 static const wchar_t* langLabel(int idx)
 {
     switch (idx) {
-        case 0: return L"日配";
-        case 1: return L"中配";
-        case 2: return L"英配";
-        default: return L"韩配";
+        case 0: return T(L"日配", L"日本語", L"JPN", L"일본어");
+        case 1: return T(L"中配", L"中国語", L"CHS", L"중국어");
+        case 2: return T(L"英配", L"英語", L"ENG", L"영어");
+        default: return T(L"韩配", L"韓国語", L"KOR", L"한국어");
     }
 }
 
@@ -849,10 +903,10 @@ static bool langEnabled(const SubtitleSettings& s, int idx)
 static const wchar_t* displayLabel(int idx)
 {
     switch (idx) {
-        case 0: return L"中";
-        case 1: return L"日";
-        case 2: return L"英";
-        default: return L"韩";
+        case 0: return T(L"中", L"中", L"ZH", L"중");
+        case 1: return T(L"日", L"日", L"JA", L"일");
+        case 2: return T(L"英", L"英", L"EN", L"영");
+        default: return T(L"韩", L"韓", L"KO", L"한");
     }
 }
 
@@ -862,16 +916,14 @@ static int displayLangIndex(const SubtitleSettings& s)
     return 0;
 }
 
-static UiState* g_ui = nullptr;
-
 static const wchar_t* sliderLabel(int idx)
 {
     switch (idx) {
-        case 0: return L"字幕字号";
-        case 1: return L"文字描边";
-        case 2: return L"背景暗化";
-        case 3: return L"水平位置";
-        default: return L"垂直位置（距底部）";
+        case 0: return T(L"字幕字号", L"字幕サイズ", L"Subtitle size", L"자막 크기");
+        case 1: return T(L"文字描边", L"文字の縁取り", L"Text outline", L"글자 외곽선");
+        case 2: return T(L"背景暗化", L"背景を暗く", L"Background dim", L"배경 어둡게");
+        case 3: return T(L"水平位置", L"水平位置", L"Horizontal position", L"가로 위치");
+        default: return T(L"垂直位置（距底部）", L"垂直位置（下から）", L"Vertical (from bottom)", L"세로 위치 (아래 기준)");
     }
 }
 
@@ -913,12 +965,15 @@ static std::wstring sliderValueText(const SubtitleSettings& s, int idx)
     wchar_t buf[64];
     switch (idx) {
         case 0: _snwprintf(buf, 63, L"%d%%", s.fontScale); break;
-        case 1: _snwprintf(buf, 63, L"%d  ·  %s", s.outline, s.outline == 0 ? L"关闭" : (s.outline == 1 ? L"细描边" : L"加粗")); break;
+        case 1: _snwprintf(buf, 63, L"%d  ·  %s", s.outline, s.outline == 0
+                    ? T(L"关闭", L"オフ", L"Off", L"꺼짐")
+                    : (s.outline == 1 ? T(L"细描边", L"細い縁取り", L"Thin", L"얇게")
+                                      : T(L"加粗", L"太字", L"Bold", L"굵게"))); break;
         case 2: _snwprintf(buf, 63, L"%d%%", s.backing); break;
         case 3:
-            if (s.posX == 50) _snwprintf(buf, 63, L"50%%  ·  居中");
-            else if (s.posX == 0) _snwprintf(buf, 63, L"0%%  ·  靠左");
-            else if (s.posX == 100) _snwprintf(buf, 63, L"100%%  ·  靠右");
+            if (s.posX == 50) _snwprintf(buf, 63, L"50%%  ·  %s", T(L"居中", L"中央", L"Center", L"가운데"));
+            else if (s.posX == 0) _snwprintf(buf, 63, L"0%%  ·  %s", T(L"靠左", L"左寄せ", L"Left", L"왼쪽"));
+            else if (s.posX == 100) _snwprintf(buf, 63, L"100%%  ·  %s", T(L"靠右", L"右寄せ", L"Right", L"오른쪽"));
             else _snwprintf(buf, 63, L"%d%%", s.posX);
             break;
         default: _snwprintf(buf, 63, L"%.1f%%", s.bottomTenths / 10.0); break;
@@ -1023,8 +1078,8 @@ static Bitmap* uiGameFrame()
 
 struct AtlasCategory {
     std::wstring key;
-    std::wstring label;
-    std::vector<std::wstring> lines;
+    std::wstring label;  // Chinese fallback, also compatible with older TSV files
+    std::array<std::vector<std::wstring>, 4> lines;  // zh, ja, en, ko
     // Chinese-dub media id for each raw row; cleared after edits are merged.
     std::vector<std::wstring> lineKeys;
 };
@@ -1036,13 +1091,109 @@ struct AtlasChar {
     bool protagonist = false;
     std::vector<AtlasCategory> cats;
     int recordings = 0;
-    int totalLines() const
+    int totalLines(int lang = 0) const
     {
         int n = 0;
-        for (size_t i = 0; i < cats.size(); i++) n += (int)cats[i].lines.size();
+        for (size_t i = 0; i < cats.size(); i++) n += (int)cats[i].lines[lang].size();
         return n;
     }
 };
+
+// Official four-language roster names and occupations, read from the game's
+// CharacterClientTable. The two detective voice sets are labelled by voice
+// type because the same protagonist appears under more than one record.
+struct AtlasIdentity {
+    const wchar_t* code;
+    const wchar_t* name[4];
+    const wchar_t* role[4];
+};
+static const AtlasIdentity kAtlasIdentities[] = {
+    { L"01", { L"侦探·女声", L"探偵・女声", L"Detective (F)", L"탐정 · 여성" },
+            { L"主角侦探", L"主人公の探偵", L"Lead Detective", L"주인공 탐정" } },
+    { L"12", { L"侦探·男声", L"探偵・男声", L"Detective (M)", L"탐정 · 남성" },
+            { L"主角侦探", L"主人公の探偵", L"Lead Detective", L"주인공 탐정" } },
+    { L"02", { L"库拉蒂", L"クラティ", L"Gratia", L"그라티아" },
+            { L"骑士", L"騎士", L"Knight", L"기사" } },
+    { L"03", { L"阿芙", L"フウ", L"Alf", L"알프" },
+            { L"女仆", L"メイド", L"Maid", L"메이드" } },
+    { L"04", { L"馨西亚二世", L"シンシア2世", L"Cynthia II", L"신시아 2세" },
+            { L"千金", L"令嬢", L"Luna's Scion", L"영애" } },
+    { L"05", { L"雷可司", L"レックス", L"Rex", L"렉스" },
+            { L"督察", L"監察官", L"Superintendent", L"감독관" } },
+    { L"06", { L"劳伦", L"ローレン", L"Lorin", L"로른" },
+            { L"警长", L"警部長", L"Chief Inspector", L"경감" } },
+    { L"07", { L"法索", L"ファソ", L"Firtho", L"퍼소" },
+            { L"医生", L"医者", L"Doctor", L"의사" } },
+    { L"08", { L"灰姑娘", L"シンデレラ", L"Cinderella", L"신데렐라" },
+            { L"同行者", L"同行者", L"Companion", L"동행자" } },
+    { L"09", { L"格林", L"グリム", L"Grimm", L"그림" },
+            { L"记者", L"記者", L"Journalist", L"기자" } },
+    { L"10", { L"红蔷薇", L"レッドローズ", L"Red Rose", L"붉은 장미" },
+            { L"舞者", L"ダンサー", L"Dancer", L"댄서" } },
+    { L"11", { L"尔阁", L"アーガス", L"Argos", L"아르고스" },
+            { L"酒保", L"バーテンダー", L"Bartender", L"바텐더" } },
+    { L"13", { L"边沁", L"ベリンダ", L"Bentham", L"벤담" },
+            { L"秘书", L"秘書", L"Secretary", L"비서" } },
+    { L"14", { L"咯噔队长", L"クランク隊長", L"Captain Kaboom", L"덜커덩 팀장" },
+            { L"维修工", L"修理工", L"Technician", L"수리공" } },
+    { L"15", { L"古科", L"グシア", L"Gucia", L"구시아" },
+            { L"学徒", L"見習い", L"Apprentice", L"견습생" } },
+    { L"16", { L"考狄莱", L"コーディリア", L"Cordelia", L"코델리아" },
+            { L"坏学生", L"不良生徒", L"Delinquent", L"불량 학생" } },
+    { L"17", { L"摩戈", L"モルガーヌ", L"Morgane", L"모르가네" },
+            { L"守墓人", L"墓守", L"Gravekeeper", L"묘지기" } },
+    { L"18", { L"蓝舌", L"ブルータング", L"Skink", L"블루텅" },
+            { L"军师", L"参謀", L"Strategist", L"참모" } },
+    { L"21", { L"梭闪", L"スーザン", L"Susan", L"수잔" },
+            { L"信使", L"メッセンジャー", L"Messenger", L"집배원" } },
+    { L"22", { L"菲斯", L"フェイス", L"Feys", L"페시" },
+            { L"招待", L"受付係", L"Host", L"접대" } },
+    { L"29", { L"汀思黎", L"ティンズリー", L"Tinsley", L"틴슬리" },
+            { L"优等生", L"優等生", L"Star Student", L"우등생" } },
+};
+
+static const AtlasIdentity* atlasIdentity(const AtlasChar& ch)
+{
+    for (size_t i = 0; i < sizeof(kAtlasIdentities) / sizeof(kAtlasIdentities[0]); i++)
+        if (ch.code == kAtlasIdentities[i].code) return &kAtlasIdentities[i];
+    return nullptr;
+}
+
+static std::wstring atlasName(const AtlasChar& ch, int lang)
+{
+    const AtlasIdentity* id = atlasIdentity(ch);
+    if (id) return id->name[lang];
+    return ch.name;
+}
+
+static std::wstring atlasRole(const AtlasChar& ch, int lang)
+{
+    const AtlasIdentity* id = atlasIdentity(ch);
+    if (id && id->role[lang] && *id->role[lang]) return id->role[lang];
+    return ch.role;
+}
+
+static const wchar_t* atlasCategoryLabel(const std::wstring& key, int lang)
+{
+    struct Row { const wchar_t* key; const wchar_t* zh; const wchar_t* ja; const wchar_t* en; const wchar_t* ko; };
+    static const Row rows[] = {
+        { L"explore_chat", L"探索 · 闲聊", L"探索・雑談", L"Explore · Chat", L"탐험 · 잡담" },
+        { L"explore_interact", L"探索 · 互动", L"探索・交流", L"Explore · Interact", L"탐험 · 상호작용" },
+        { L"explore_ride", L"探索 · 骑乘", L"探索・騎乗", L"Explore · Ride", L"탐험 · 승마" },
+        { L"explore_treasure", L"探索 · 收获", L"探索・収穫", L"Explore · Loot", L"탐험 · 수확" },
+        { L"battle_open_end", L"战斗 · 开场与胜利", L"戦闘・開始と勝利", L"Battle · Start & Win", L"전투 · 시작과 승리" },
+        { L"battle_skill", L"战斗 · 技能", L"戦闘・スキル", L"Battle · Skills", L"전투 · 스킬" },
+        { L"battle_pain", L"战斗 · 受伤与退场", L"戦闘・負傷と退場", L"Battle · Hurt & Exit", L"전투 · 부상과 퇴장" },
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++)
+        if (key == rows[i].key) {
+            if (lang == 1) return rows[i].ja;
+            if (lang == 2) return rows[i].en;
+            if (lang == 3) return rows[i].ko;
+            return rows[i].zh;
+        }
+    return L"";
+}
 
 static std::vector<AtlasChar> g_atlas;
 static bool g_atlasTried = false;
@@ -1164,8 +1315,19 @@ static bool loadVoiceAtlas()
         }
         ch->recordings++;
         std::wstring wtxt = utf8ToWide(col[6]);
-        std::vector<std::wstring>& lines = ch->cats.back().lines;
-        lines.push_back(wtxt);
+        AtlasCategory& cat = ch->cats.back();
+        cat.lines[0].push_back(wtxt);
+        // cols 9-12 are official ja/en/ko text plus source. Keep compatibility
+        // with older 8-column atlases by falling back to the zh line.
+        if (col.size() >= 11) {
+            cat.lines[1].push_back(utf8ToWide(col[8]));
+            cat.lines[2].push_back(utf8ToWide(col[9]));
+            cat.lines[3].push_back(utf8ToWide(col[10]));
+        } else {
+            cat.lines[1].push_back(wtxt);
+            cat.lines[2].push_back(wtxt);
+            cat.lines[3].push_back(wtxt);
+        }
         ch->cats.back().lineKeys.push_back(col.size() >= 8 ? utf8ToWide(col[7]) : std::wstring());
     }
     // Bring in the player's zh text edits, then collapse identical entries.
@@ -1174,16 +1336,18 @@ static bool loadVoiceAtlas()
     for (size_t ci = 0; ci < g_atlas.size(); ci++) {
         for (size_t ki = 0; ki < g_atlas[ci].cats.size(); ki++) {
             AtlasCategory& cat = g_atlas[ci].cats[ki];
-            std::vector<std::wstring> merged;
-            for (size_t li = 0; li < cat.lines.size(); li++) {
-                std::wstring wtxt = cat.lines[li];
-                if (li < cat.lineKeys.size() && !cat.lineKeys[li].empty()) {
-                    auto it = edits.find(cat.lineKeys[li]);
-                    if (it != edits.end()) wtxt = it->second;
+            for (int lang = 0; lang < 4; lang++) {
+                std::vector<std::wstring> merged;
+                for (size_t li = 0; li < cat.lines[lang].size(); li++) {
+                    std::wstring wtxt = cat.lines[lang][li];
+                    if (lang == 0 && li < cat.lineKeys.size() && !cat.lineKeys[li].empty()) {
+                        auto it = edits.find(cat.lineKeys[li]);
+                        if (it != edits.end()) wtxt = it->second;
+                    }
+                    if (std::find(merged.begin(), merged.end(), wtxt) == merged.end()) merged.push_back(wtxt);
                 }
-                if (std::find(merged.begin(), merged.end(), wtxt) == merged.end()) merged.push_back(wtxt);
+                cat.lines[lang].swap(merged);
             }
-            cat.lines.swap(merged);
             cat.lineKeys.clear();
         }
     }
@@ -1228,6 +1392,20 @@ static void drawDisplayChip(Graphics& g, int idx, bool on, bool hover, bool pres
 {
     drawChoiceChip(g, (REAL)(kDisplayChipX + idx * (kDisplayChipW + kDisplayChipGap)),
                    (REAL)kDisplayChipY, (REAL)kDisplayChipW, (REAL)kDisplayChipH,
+                   displayLabel(idx), on, hover, pressed);
+}
+
+static void drawUiLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+{
+    drawChoiceChip(g, (REAL)(kUiLangChipX + idx * (kUiLangChipW + kUiLangChipGap)),
+                   (REAL)kUiLangChipY, (REAL)kUiLangChipW, (REAL)kUiLangChipH,
+                   displayLabel(idx), on, hover, pressed);
+}
+
+static void drawAtlasLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
+{
+    drawChoiceChip(g, (REAL)(kAtlasLangChipX + idx * (kAtlasLangChipW + kAtlasLangChipGap)),
+                   (REAL)kAtlasLangChipY, (REAL)kAtlasLangChipW, (REAL)kAtlasLangChipH,
                    displayLabel(idx), on, hover, pressed);
 }
 
@@ -1387,27 +1565,28 @@ static void drawModal(Graphics& g, const UiState& ui)
     g.DrawEllipse(&medallionRim, cx - 22.0f, kModalY + 22.0f, 44.0f, 44.0f);
     uiText(g, L"!", 24.0f, FontStyleBold, rgba(106, 63, 27), cx - 22.0f, kModalY + 21.0f, 44.0f, 44.0f, StringAlignmentCenter, uiSerifFamily());
 
-    uiText(g, L"要离开字幕设置吗？", 24.0f, FontStyleBold, rgba(42, 29, 23),
+    uiText(g, T(L"要离开字幕设置吗？", L"字幕設定を終了しますか？", L"Leave Subtitle Settings?", L"자막 설정을 나가시겠습니까?"), 24.0f, FontStyleBold, rgba(42, 29, 23),
            card.X, kModalY + 74.0f, card.Width, 40.0f, StringAlignmentCenter, uiSerifFamily());
-    uiText(g, L"最小化会保留当前设置，稍后从任务栏恢复即可。", 15.1f, FontStyleRegular, rgba(62, 45, 36, 244),
+    const bool zhModal = ui.s.uiLang == "zh";
+    uiText(g, T(L"最小化会保留当前设置，稍后从任务栏恢复即可。", L"最小化しても設定は保持され、後で戻せます。", L"Minimized keeps settings; restore from taskbar.", L"최소화해도 설정은 유지됩니다. 작업 표시줄에서 복원하세요."), zhModal ? 15.1f : 13.0f, FontStyleRegular, rgba(62, 45, 36, 244),
            card.X, kModalY + 118.0f, card.Width, 24.0f, StringAlignmentCenter);
-    uiText(g, L"关闭应用会退出字幕设置，稍后可以重新打开。", 15.1f, FontStyleRegular, rgba(62, 45, 36, 244),
+    uiText(g, T(L"关闭应用会退出字幕设置，稍后可以重新打开。", L"閉じると設定画面を終了します。後で開き直せます。", L"Closing exits settings; reopen the app later.", L"앱을 닫으면 설정이 종료됩니다. 나중에 다시 열 수 있어요."), zhModal ? 15.1f : 13.0f, FontStyleRegular, rgba(62, 45, 36, 244),
            card.X, kModalY + 143.0f, card.Width, 24.0f, StringAlignmentCenter);
     if (ui.dirty) {
-        uiText(g, L"当前有未保存的更改，关闭应用前会再询问是否保存。", 13.2f, FontStyleRegular, rgba(133, 80, 31, 250),
+        uiText(g, T(L"当前有未保存的更改，关闭应用前会再询问是否保存。", L"未保存の変更があります。終了前に保存を確認します。", L"Unsaved changes — you will be asked to save before closing.", L"저장하지 않은 변경이 있습니다. 닫을 때 저장을 묻습니다."), zhModal ? 13.2f : 11.6f, FontStyleRegular, rgba(133, 80, 31, 250),
                card.X, kModalY + 178.0f, card.Width, 22.0f, StringAlignmentCenter);
     } else {
-        uiText(g, L"设置已保存，可以放心最小化或关闭。", 13.2f, FontStyleRegular, rgba(62, 96, 78, 238),
+        uiText(g, T(L"设置已保存，可以放心最小化或关闭。", L"設定は保存済みです。安全に最小化・終了できます。", L"Settings are saved. You can minimize or close safely.", L"설정이 저장되었습니다. 안심하고 최소화하거나 닫으세요."), zhModal ? 13.2f : 11.8f, FontStyleRegular, rgba(62, 96, 78, 238),
                card.X, kModalY + 178.0f, card.Width, 22.0f, StringAlignmentCenter);
     }
     Pen rule(rgba(94, 66, 48, 38), 1.0f);
     g.DrawLine(&rule, kModalX + 32.0f, kModalY + 214.0f, kModalX + kModalW - 32.0f, kModalY + 214.0f);
 
-    drawButton(g, kModalCancelX, kModalBtnY, kModalCancelW, kModalBtnH, L"取消", 0,
+    drawButton(g, kModalCancelX, kModalBtnY, kModalCancelW, kModalBtnH, T(L"取消", L"キャンセル", L"Cancel", L"취소"), 0,
                ui.hoverModal == 0, ui.pressedModal == 0);
-    drawButton(g, kModalMinX, kModalBtnY, kModalMinW, kModalBtnH, L"最小化", 0,
+    drawButton(g, kModalMinX, kModalBtnY, kModalMinW, kModalBtnH, T(L"最小化", L"最小化", L"Minimize", L"최소화"), 0,
                ui.hoverModal == 1, ui.pressedModal == 1);
-    drawButton(g, kModalCloseX, kModalBtnY, kModalCloseW, kModalBtnH, L"关闭应用", 2,
+    drawButton(g, kModalCloseX, kModalBtnY, kModalCloseW, kModalBtnH, T(L"关闭应用", L"アプリを終了", L"Close app", L"앱 닫기"), 2,
                ui.hoverModal == 2, ui.pressedModal == 2);
 }
 
@@ -1611,7 +1790,7 @@ static void drawPreview(Graphics& g, const UiState& ui)
     g.DrawPath(&badgeLine, &badgePath);
     SolidBrush liveDot(rgba(233, 198, 133));
     g.FillEllipse(&liveDot, badge.X + 14.0f, badge.Y + 12.0f, 6.0f, 6.0f);
-    uiText(g, L"字幕预览", 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
+    uiText(g, T(L"字幕预览", L"プレビュー", L"Preview", L"미리보기"), 12.8f, FontStyleRegular, rgba(246, 235, 215, 236),
            badge.X + 27.0f, badge.Y, 72.0f, 30.0f);
 
     // Subtitle rendered by the exact same renderer as the in-game overlay.
@@ -1674,8 +1853,12 @@ static void drawSettings(Graphics& g, const UiState& ui)
     g.FillPolygon(&brassMark, diamond, 4);
     uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
-    uiText(g, L"字幕设置", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
-    uiText(g, L"日 / 中 / 英 / 韩语音的中文字幕   ·   可读性与显示位置", 14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
+    uiText(g, T(L"字幕设置", L"字幕設定", L"Subtitle Settings", L"자막 설정"), 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
+    uiText(g, T(L"日 / 中 / 英 / 韩语音字幕   ·   四语文本   ·   可读性与显示位置",
+                L"日・中・英・韓の音声字幕 ・ 4言語テキスト ・ 読みやすさと表示位置",
+                L"Subtitles for JA / ZH / EN / KO voices · 4 text languages · readability & placement",
+                L"일·중·영·한 음성 자막 · 4개 언어 텍스트 · 가독성 및 표시 위치"),
+            14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
            49.0f, 97.0f, 680.0f, 22.0f);
 
     RectF capsule((REAL)kUIW - 166.0f, 36.0f, 82.0f, 28.0f);
@@ -1698,7 +1881,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
     g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
 
     // Per-voice-pack subtitle switches, visible at a glance in the top row.
-    uiText(g, L"语音字幕", 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+    uiText(g, T(L"语音字幕", L"音声字幕", L"Voices", L"음성 자막"), 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
            702.0f, (REAL)kLangChipY, 70.0f, (REAL)kLangChipH);
     for (int i = 0; i < 4; i++) {
         drawLangChip(g, i, langEnabled(ui.s, i), ui.hoverLang == i || ui.pressedLang == i,
@@ -1706,13 +1889,22 @@ static void drawSettings(Graphics& g, const UiState& ui)
     }
     // Second row: one subtitle display language, independent of the voice
     // filters. Brass fill marks the current single choice.
-    uiText(g, L"字幕语言", 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+    uiText(g, T(L"字幕语言", L"字幕言語", L"Text lang", L"자막 언어"), 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
            702.0f, (REAL)kDisplayChipY, 70.0f, (REAL)kDisplayChipH);
     int chosenDisplay = displayLangIndex(ui.s);
     for (int i = 0; i < 4; i++) {
         drawDisplayChip(g, i, i == chosenDisplay,
                         ui.hoverDisplay == i || ui.pressedDisplay == i,
                         ui.pressedDisplay == i);
+    }
+    // Third row: independent interface language for these settings windows.
+    uiText(g, T(L"界面语言", L"表示言語", L"UI lang", L"UI 언어"), 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+           702.0f, (REAL)kUiLangChipY, 70.0f, (REAL)kUiLangChipH);
+    int chosenUi = languageIndex(ui.s.uiLang);
+    for (int i = 0; i < 4; i++) {
+        drawUiLangChip(g, i, i == chosenUi,
+                       ui.hoverUiLang == i || ui.pressedUiLang == i,
+                       ui.pressedUiLang == i);
     }
 
     drawPreview(g, ui);
@@ -1734,23 +1926,23 @@ static void drawSettings(Graphics& g, const UiState& ui)
         Pen rule(rgba(94, 66, 48, 42), 1.0f);
         g.DrawLine(&rule, kTrackX0 + 104.0f, top + 11.0f, kTrackX1, top + 11.0f);
     };
-    section(148.0f, L"文字样式");
+    section(148.0f, T(L"文字样式", L"テキストスタイル", L"Text style", L"텍스트 스타일"));
     Pen divider(rgba(94, 66, 48, 42), 1.0f);
     g.DrawLine(&divider, kTrackX0, 352.0f, kTrackX1, 352.0f);
-    section(368.0f, L"显示位置");
+    section(368.0f, T(L"显示位置", L"表示位置", L"Placement", L"표시 위치"));
 
     for (int i = 0; i < kSliderCount; i++) drawSlider(g, ui, i);
 
     ULONGLONG now = GetTickCount64();
     bool restoredNow = ui.feedback == 1 && now < ui.feedbackUntil;
     bool savedNow = ui.feedback == 2 && now < ui.feedbackUntil;
-    drawButton(g, kBtnAtlasX, kBtnY, kBtnAtlasW, kBtnH, L"语音图鉴", 3,
+    drawButton(g, kBtnAtlasX, kBtnY, kBtnAtlasW, kBtnH, T(L"语音图鉴", L"音声図鑑", L"Voice Atlas", L"음성 도감"), 3,
                ui.hoverButton == 3, ui.pressedButton == 3);
-    drawButton(g, kBtnCloseX, kBtnY, kBtnCloseW, kBtnH, L"关闭", 0,
+    drawButton(g, kBtnCloseX, kBtnY, kBtnCloseW, kBtnH, T(L"关闭", L"閉じる", L"Close", L"닫기"), 0,
                ui.hoverButton == 0, ui.pressedButton == 0);
-    drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, L"恢复默认", 0,
+    drawButton(g, kBtnResetX, kBtnY, kBtnResetW, kBtnH, T(L"恢复默认", L"初期値に戻す", L"Reset", L"기본값 복원"), 0,
                ui.hoverButton == 1, ui.pressedButton == 1, restoredNow);
-    drawButton(g, kBtnSaveX, kBtnY, kBtnSaveW, kBtnH, L"保存并应用", 1,
+    drawButton(g, kBtnSaveX, kBtnY, kBtnSaveW, kBtnH, T(L"保存并应用", L"保存して適用", L"Save & apply", L"저장 및 적용"), 1,
                ui.hoverButton == 2, ui.pressedButton == 2, savedNow);
 
     // Status is a single quiet lamp plus one line of copy.
@@ -1763,22 +1955,22 @@ static void drawSettings(Graphics& g, const UiState& ui)
         tick.SetEndCap(LineCapRound);
         g.DrawLine(&tick, 54.0f, dotY + 0.5f, 57.0f, dotY + 3.5f);
         g.DrawLine(&tick, 57.0f, dotY + 3.5f, 62.5f, dotY - 3.0f);
-        uiText(g, L"已保存并应用   ·   游戏内字幕会实时更新", 14.2f, FontStyleBold, rgba(31, 87, 62, 252),
+        uiText(g, T(L"已保存并应用   ·   游戏内字幕会实时更新", L"保存して適用しました ・ ゲーム内の字幕も更新されます", L"Saved and applied   ·   In-game subtitles update live", L"저장 및 적용됨   ·   게임 내 자막이 실시간으로 갱신됩니다"), 14.2f, FontStyleBold, rgba(31, 87, 62, 252),
                68.0f, kBtnY, 560.0f, (REAL)kBtnH);
     } else if (restoredNow) {
         SolidBrush dot(rgba(196, 128, 47));
         g.FillEllipse(&dot, 50.0f, dotY - 4.0f, 8.0f, 8.0f);
-        uiText(g, L"已恢复默认设置   ·   点「保存并应用」让它生效", 14.2f, FontStyleBold, rgba(112, 67, 26, 252),
+        uiText(g, T(L"已恢复默认设置   ·   点「保存并应用」让它生效", L"初期値に戻しました ・ 「保存して適用」で反映されます", L"Defaults restored   ·   Click Save & apply to use them", L"기본값으로 복원됨   ·   저장 및 적용을 눌러 반영하세요"), 14.2f, FontStyleBold, rgba(112, 67, 26, 252),
                68.0f, kBtnY, 560.0f, (REAL)kBtnH);
     } else if (ui.dirty) {
         SolidBrush dot(rgba(171, 106, 42));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"有未保存的更改   ·   保存后游戏内字幕立即生效", 14.2f, FontStyleRegular, rgba(98, 57, 21, 252),
+        uiText(g, T(L"有未保存的更改   ·   保存后游戏内字幕立即生效", L"未保存の変更があります ・ 保存するとすぐに反映されます", L"Unsaved changes   ·   Saved subtitles update immediately", L"저장하지 않은 변경 있음   ·   저장 즉시 자막에 반영됩니다"), 14.2f, FontStyleRegular, rgba(98, 57, 21, 252),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     } else {
         SolidBrush dot(rgba(63, 122, 92));
         g.FillEllipse(&dot, 50.0f, dotY - 3.5f, 7.0f, 7.0f);
-        uiText(g, L"已保存   ·   游戏内字幕会实时更新", 14.2f, FontStyleRegular, rgba(39, 54, 45, 250),
+        uiText(g, T(L"已保存   ·   游戏内字幕会实时更新", L"保存済み ・ ゲーム内の字幕はリアルタイムで更新されます", L"Saved   ·   In-game subtitles update live", L"저장됨   ·   게임 내 자막이 실시간으로 갱신됩니다"), 14.2f, FontStyleRegular, rgba(39, 54, 45, 250),
                68.0f, kBtnY, 540.0f, (REAL)kBtnH);
     }
     if (ui.confirmClose) drawModal(g, ui);
@@ -1840,7 +2032,7 @@ static void drawAtlasHeader(Graphics& g, const UiState& ui)
     g.FillPolygon(&brassMark, diamond, 4);
     uiText(g, L"SILVERVOICE   ·   VOICE ATLAS", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
-    uiText(g, L"语音图鉴", 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f,
+    uiText(g, T(L"语音图鉴", L"音声図鑑", L"Voice Atlas", L"음성 도감"), 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f,
            StringAlignmentNear, uiSerifFamily());
     int total = 0, unique = 0, official = 0, pro = 0;
     for (size_t i = 0; i < g_atlas.size(); i++) {
@@ -1849,9 +2041,19 @@ static void drawAtlasHeader(Graphics& g, const UiState& ui)
         if (g_atlas[i].protagonist) pro++; else official++;
     }
     wchar_t sub[256];
-    _snwprintf(sub, 255, L"收录 %d 位同行者与 %d 组主角声线  ·  %d 条语音 · %d 句独立台词  ·  点击角色查看分类",
-               official, pro, total, unique);
-    uiText(g, sub, 14.0f, FontStyleRegular, rgba(42, 29, 23, 252), 49.0f, 97.0f, 900.0f, 22.0f);
+    if (ui.s.uiLang == "ja")
+        _snwprintf(sub, 255, L"同行者%d名と主人公ボイス%d組 ・ %d音声・%d独立台詞 ・ キャラクターを選んで分類表示",
+                   official, pro, total, unique);
+    else if (ui.s.uiLang == "en")
+        _snwprintf(sub, 255, L"%d companions + %d protagonist voice sets  ·  %d clips · %d unique lines  ·  Select a character to view categories",
+                   official, pro, total, unique);
+    else if (ui.s.uiLang == "ko")
+        _snwprintf(sub, 255, L"동행자 %d명 · 주인공 보이스 %d팀 · %d개 음성 · %d개 고유 대사 · 캐릭터를 선택해 분류 보기",
+                   official, pro, total, unique);
+    else
+        _snwprintf(sub, 255, L"收录 %d 位同行者与 %d 组主角声线  ·  %d 条语音 · %d 句独立台词  ·  点击角色查看分类",
+                   official, pro, total, unique);
+    uiText(g, sub, ui.s.uiLang == "zh" ? 14.0f : 12.4f, FontStyleRegular, rgba(42, 29, 23, 252), 49.0f, 97.0f, 900.0f, 22.0f);
 
     // Same window chrome as settings; the atlas simply offers its own way back.
     if (ui.hoverWinClose) {
@@ -1864,8 +2066,20 @@ static void drawAtlasHeader(Graphics& g, const UiState& ui)
     Pen headerRule(rgba(89, 62, 45, 58), 1.0f);
     g.DrawLine(&headerRule, 48.0f, 121.0f, (REAL)kUIW - 36.0f, 121.0f);
 
+    uiText(g, T(L"图鉴文本", L"図鑑テキスト", L"Atlas text", L"도감 언어"), 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+           612.0f, (REAL)kAtlasLangChipY, 114.0f, (REAL)kAtlasLangChipH, StringAlignmentFar);
+    int chosenLang = languageIndex(ui.atlasLang);
+    for (int i = 0; i < 4; i++) {
+        drawAtlasLangChip(g, i, i == chosenLang,
+                          ui.atlasHoverLang == i || ui.atlasPressedLang == i,
+                          ui.atlasPressedLang == i);
+    }
+
+    std::wstring backLabel = ui.atlasChar >= 0
+        ? T(L"←  返回角色", L"←  キャラへ戻る", L"←  Characters", L"←  캐릭터로")
+        : T(L"←  返回设置", L"←  設定に戻る", L"←  Settings", L"←  설정으로");
     drawButton(g, kAtlasBackX, kAtlasBackY, kAtlasBackW, kAtlasBackH,
-               ui.atlasChar >= 0 ? L"←  返回角色" : L"←  返回设置", 0,
+               backLabel, 0,
                ui.atlasHoverBack, ui.atlasPressedBack);
 }
 
@@ -1879,12 +2093,14 @@ static void drawAtlasList(Graphics& g, const UiState& ui)
         Pen rule(rgba(93, 64, 45, 46), 1.0f);
         g.DrawLine(&rule, kAtlasGridX + 112.0f, y + 10.0f, (REAL)kUIW - 36.0f - noteW, y + 10.0f);
         if (note && *note) {
-            uiText(g, note, 12.2f, FontStyleBold, rgba(83, 54, 34, 244),
+            uiText(g, note, ui.s.uiLang == "zh" ? 12.2f : 11.1f, FontStyleBold, rgba(83, 54, 34, 244),
                    (REAL)kUIW - 48.0f - noteW, y - 3.0f, noteW, 24.0f, StringAlignmentFar);
         }
     };
-    heading(134.0f, L"同行者", L"19 位可收录角色  ·  按角色编号排列", 300.0f);
-    heading(474.0f, L"主角侦探", L"同一人的两组声线  ·  不计入同行者", 300.0f);
+    heading(134.0f, T(L"同行者", L"同行者", L"Companions", L"동행자"),
+            T(L"19 位可收录角色  ·  按角色编号排列", L"19名の収録キャラクター ・ 番号順", L"19 characters with voices  ·  Sorted by ID", L"음성 보유 19명  ·  번호순 정렬"), 300.0f);
+    heading(474.0f, T(L"主角侦探", L"主人公の探偵", L"Protagonists", L"주인공 탐정"),
+            T(L"同一人的两组声线  ·  不计入同行者", L"同一人物の2声線 ・ 同行者に含めない", L"One person, two voices  ·  Not in companions", L"같은 인물의 두 성우  ·  동행자에 미포함"), 300.0f);
 
     for (int i = 0; i < (int)g_atlas.size(); i++) {
         const AtlasChar& ch = g_atlas[i];
@@ -1916,21 +2132,32 @@ static void drawAtlasList(Graphics& g, const UiState& ui)
         g.FillEllipse(&sealFill, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
         Pen sealRim(rgba(151, 100, 52, 158), 1.25f);
         g.DrawEllipse(&sealRim, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
+        int atlasLang = languageIndex(ui.atlasLang);
+        std::wstring displayName = atlasName(ch, atlasLang);
         std::wstring glyph;
-        if (ch.protagonist) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
-        else glyph = ch.name.substr(0, 1);
+        if (ch.protagonist) {
+            if (atlasLang == 0) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
+            else if (atlasLang == 1) glyph = L"探";
+            else if (atlasLang == 2) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"F" : L"M";
+            else glyph = L"탐";
+        } else glyph = displayName.substr(0, 1);
         uiText(g, glyph, 19.0f, FontStyleBold, rgba(86, 52, 26, 246), mx - 18.0f, my - 18.0f, 36.0f, 36.0f,
                StringAlignmentCenter, uiSerifFamily());
 
-        uiText(g, ch.name, 17.4f, FontStyleBold, rgba(42, 30, 24, 248), r.X + 62.0f, r.Y + sink + 7.0f,
-               140.0f, 24.0f);
-        std::wstring sub = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
+        uiText(g, displayName, ui.s.uiLang == "zh" ? 17.4f : 15.4f, FontStyleBold, rgba(42, 30, 24, 248), r.X + 62.0f, r.Y + sink + 7.0f,
+               172.0f, 24.0f);
+        std::wstring sub = ch.protagonist ? AL(L"主角声线", L"主人公ボイス", L"Protagonist voice", L"주인공 보이스")
+                                           : atlasRole(ch, atlasLang);
+        if (sub.empty()) sub = AL(L"同行者", L"同行者", L"Companion", L"동행자");
         uiText(g, sub, 11.8f, FontStyleRegular, rgba(82, 57, 42, 242), r.X + 62.0f, r.Y + sink + 31.0f,
-               120.0f, 18.0f);
+               170.0f, 18.0f);
         wchar_t countText[32];
-        _snwprintf(countText, 31, L"%d 句", ch.totalLines());
+        if (atlasLang == 1) _snwprintf(countText, 31, L"%d 台詞", ch.totalLines(atlasLang));
+        else if (atlasLang == 2) _snwprintf(countText, 31, L"%d lines", ch.totalLines(atlasLang));
+        else if (atlasLang == 3) _snwprintf(countText, 31, L"%d개", ch.totalLines(atlasLang));
+        else _snwprintf(countText, 31, L"%d 句", ch.totalLines(atlasLang));
         uiText(g, countText, 12.0f, FontStyleBold, rgba(116, 70, 29, hover ? 255 : 244),
-               r.X + r.Width - 76.0f, r.Y + sink + 8.0f, 62.0f, 20.0f, StringAlignmentFar);
+               r.X + r.Width - 90.0f, r.Y + sink + 8.0f, 76.0f, 20.0f, StringAlignmentFar);
         // Tiny chevron, brighter on hover: a non-colour cue that the card opens.
         Pen arrow(hover ? rgba(129, 79, 35, 230) : rgba(126, 86, 51, 128), 1.55f);
         const REAL ax = r.X + r.Width - 22.0f, ay = r.Y + sink + 37.0f;
@@ -1965,12 +2192,18 @@ static void drawAtlasNotice(Graphics& g, const UiState& ui)
     uiText(g, L"i", 17.0f, FontStyleBold, rgba(103, 61, 27, 248),
            cx - 15.0f, cy - 16.0f, 30.0f, 30.0f, StringAlignmentCenter, uiSerifFamily());
 
-    uiText(g, L"官方文本与角色中配语音实际说出的字词略有出入，但意思相同，字幕为AI听译校订文本。",
+    uiText(g, T(L"中文字幕为AI听译校订文本；日语、英语、韩语字幕使用游戏官方文本。",
+                L"中国語字幕はAI聞き取り校正版、日本語・英語・韓国語はゲーム公式テキストです。",
+                L"Chinese subtitles are AI-transcribed and reviewed; JA / EN / KO use official game text.",
+                L"중국어 자막은 AI 청취 교정본이며, 일·영·한 자막은 게임 공식 텍스트입니다."),
            14.0f, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
-    uiText(g, L"点右侧按钮打开字幕文件，修改对应语音行并保存，重开游戏生效。",
+    uiText(g, T(L"点右侧按钮打开中文字幕文件，修改对应语音行并保存，重开游戏生效。",
+                L"右のボタンで中国語字幕ファイルを開き、該当行を修正・保存すると再起動後に反映されます。",
+                L"Use the button to open the Chinese subtitle file. Edit the matching voice line, save, and restart the game.",
+                L"오른쪽 버튼으로 중국어 자막 파일을 열어 해당 행을 수정·저장한 뒤 게임을 다시 시작하세요."),
            12.8f, FontStyleRegular, rgba(78, 53, 37, 244), r.X + 58.0f, r.Y + 29.0f, 860.0f, 22.0f);
 
-    drawButton(g, kAtlasEditX, kAtlasEditY, kAtlasEditW, kAtlasEditH, L"修改字幕文件", 3,
+    drawButton(g, kAtlasEditX, kAtlasEditY, kAtlasEditW, kAtlasEditH, T(L"修改字幕文件", L"字幕を修正", L"Edit file", L"자막 파일 수정"), 3,
                ui.atlasHoverEdit, ui.atlasPressedEdit);
 }
 
@@ -1992,6 +2225,35 @@ static void wrapAtlasLine(Graphics& g, const std::wstring& text, Font& font, REA
             cur = candidate;
             i += len;
         } else {
+            // Latin text wraps at a word boundary when possible. This keeps
+            // official English/Japanese-romaji words intact; CJK still wraps
+            // per character using the rules below.
+            if (len == 1 && text[i] == L' ') {
+                out.push_back(cur);
+                cur.clear();
+                i++;
+                continue;
+            }
+            if (len == 1 && text[i] >= 0x21 && text[i] <= 0x7e && !cur.empty()) {
+                size_t cut = cur.find_last_of(L" \t");
+                if (cut != std::wstring::npos && cut + 1 < cur.size()) {
+                    std::wstring tail = cur.substr(cut + 1);
+                    cur.erase(cut);
+                    out.push_back(cur);
+                    cur = tail;
+                    continue;  // retry current character on the new line
+                }
+            }
+            // Latin and Hangul text wraps between words when possible.
+            const bool spacedScript = (text[i] < 0x2E80) || (text[i] >= 0xAC00 && text[i] <= 0xD7AF);
+            size_t spaceAt = spacedScript ? cur.find_last_of(L' ') : std::wstring::npos;
+            if (spaceAt != std::wstring::npos && spaceAt > 0) {
+                std::wstring carry = cur.substr(spaceAt + 1);
+                out.push_back(cur.substr(0, spaceAt));
+                cur = carry + text.substr(i, len);
+                i += len;
+                continue;
+            }
             // Never start a wrapped line with closing punctuation.
             const wchar_t* noStart = L"，。、；：！？）》」』】…—”’";
             if (len == 1 && wcschr(noStart, text[i]) && cur.size() > 1) {
@@ -2024,22 +2286,34 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
     atlasPane(g, leftPane, 232.0f, 214.0f);
     atlasPane(g, rightPane, 236.0f, 222.0f);
 
+    int atlasLang = languageIndex(ui.atlasLang);
+    std::wstring displayName = atlasName(ch, atlasLang);
     wchar_t codeLine[96];
-    _snwprintf(codeLine, 95, L"%s   ·   %s", ch.code.c_str(), ch.protagonist ? L"主角声线" : L"同行者");
+    _snwprintf(codeLine, 95, L"%s   ·   %s", ch.code.c_str(),
+               ch.protagonist ? AL(L"主角声线", L"主人公ボイス", L"Protagonist voice", L"주인공 보이스")
+                              : AL(L"同行者", L"同行者", L"Companion", L"동행자"));
     uiText(g, codeLine, 11.3f, FontStyleBold, rgba(112, 72, 36, 238), 70.0f, 148.0f, 220.0f, 18.0f);
-    uiText(g, ch.name, 30.0f, FontStyleBold, rgba(42, 29, 23), 69.0f, 169.0f, 226.0f, 45.0f,
+    uiText(g, displayName, 30.0f, FontStyleBold, rgba(42, 29, 23), 69.0f, 169.0f, 226.0f, 45.0f,
            StringAlignmentNear, uiSerifFamily());
 
-    std::wstring roleLine = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
+    std::wstring roleLine = ch.protagonist ? AL(L"主角侦探", L"主人公の探偵", L"Lead Detective", L"주인공 탐정")
+                                           : atlasRole(ch, atlasLang);
+    if (roleLine.empty()) roleLine = AL(L"同行者", L"同行者", L"Companion", L"동행자");
     wchar_t stat[64];
-    _snwprintf(stat, 63, L"  ·  %d 条语音 · %d 句台词", ch.recordings, ch.totalLines());
+    if (atlasLang == 1) _snwprintf(stat, 63, L" ・ %d音声・%d台詞", ch.recordings, ch.totalLines(atlasLang));
+    else if (atlasLang == 2) _snwprintf(stat, 63, L"  ·  %d clips · %d lines", ch.recordings, ch.totalLines(atlasLang));
+    else if (atlasLang == 3) _snwprintf(stat, 63, L" · %d개 음성 · %d개 대사", ch.recordings, ch.totalLines(atlasLang));
+    else _snwprintf(stat, 63, L"  ·  %d 条语音 · %d 句台词", ch.recordings, ch.totalLines(atlasLang));
     roleLine += stat;
-    uiText(g, roleLine, 12.8f, FontStyleRegular, rgba(103, 67, 38, 236), 70.0f, 220.0f, 230.0f, 20.0f);
+    uiText(g, roleLine, atlasLang == 0 ? 12.8f : 10.8f, FontStyleRegular, rgba(103, 67, 38, 236), 70.0f, 220.0f, 230.0f, 20.0f);
     Pen divider(rgba(94, 66, 48, 46), 1.0f);
     g.DrawLine(&divider, 70.0f, 252.0f, 296.0f, 252.0f);
-    uiText(g, L"语音分类", 13.2f, FontStyleBold, rgba(99, 60, 25, 250), 70.0f, 259.0f, 140.0f, 22.0f);
+    uiText(g, AL(L"语音分类", L"音声分類", L"Categories", L"음성 분류"), 13.2f, FontStyleBold, rgba(99, 60, 25, 250), 70.0f, 259.0f, 140.0f, 22.0f);
     wchar_t catCount[64];
-    _snwprintf(catCount, 63, L"%d 类", (int)ch.cats.size());
+    if (atlasLang == 1) _snwprintf(catCount, 63, L"%d種", (int)ch.cats.size());
+    else if (atlasLang == 2) _snwprintf(catCount, 63, L"%d types", (int)ch.cats.size());
+    else if (atlasLang == 3) _snwprintf(catCount, 63, L"%d종", (int)ch.cats.size());
+    else _snwprintf(catCount, 63, L"%d 类", (int)ch.cats.size());
     uiText(g, catCount, 12.2f, FontStyleRegular, rgba(95, 68, 50, 222), 220.0f, 259.0f, 76.0f, 22.0f,
            StringAlignmentFar);
 
@@ -2062,10 +2336,10 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
             // Small ivory notch confirms the selection without relying on fill.
             SolidBrush notch(rgba(255, 247, 230, 244));
             g.FillEllipse(&notch, r.X + 11.0f, r.Y + r.Height * 0.5f - 2.2f, 4.4f, 4.4f);
-            uiText(g, ch.cats[i].label, 13.4f, FontStyleBold, rgba(255, 250, 238, 252),
+            uiText(g, atlasCategoryLabel(ch.cats[i].key, atlasLang), atlasLang == 0 ? 13.4f : 12.2f, FontStyleBold, rgba(255, 250, 238, 252),
                    r.X + 22.0f, r.Y, r.Width - 74.0f, r.Height);
             wchar_t n[24];
-            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines.size());
+            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines[atlasLang].size());
             uiText(g, n, 12.2f, FontStyleBold, rgba(255, 247, 230, 236), r.X + r.Width - 50.0f, r.Y, 36.0f, r.Height,
                    StringAlignmentFar);
         } else {
@@ -2075,26 +2349,32 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
                 Pen rim(rgba(150, 101, 54, 120), 1.0f);
                 g.DrawPath(&rim, &p);
             }
-            uiText(g, ch.cats[i].label, 13.4f, FontStyleRegular, rgba(66, 45, 32, hover ? 255 : 238),
+            uiText(g, atlasCategoryLabel(ch.cats[i].key, atlasLang), atlasLang == 0 ? 13.4f : 12.2f, FontStyleRegular, rgba(66, 45, 32, hover ? 255 : 238),
                    r.X + 14.0f, r.Y, r.Width - 66.0f, r.Height);
             wchar_t n[24];
-            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines.size());
+            _snwprintf(n, 23, L"%d", (int)ch.cats[i].lines[atlasLang].size());
             uiText(g, n, 12.2f, FontStyleBold, rgba(119, 77, 42, hover ? 250 : 212), r.X + r.Width - 50.0f, r.Y, 36.0f, r.Height,
                    StringAlignmentFar);
         }
     }
 
     // Right pane: active category and wrapped, scrollable lines.
-    uiText(g, cat.label, 21.0f, FontStyleBold, rgba(48, 34, 26, 248), kAtlasLinesLeft - 2.0f, 147.0f, 420.0f, 32.0f);
+    std::wstring catTitle = atlasCategoryLabel(cat.key, atlasLang);
+    if (catTitle.empty()) catTitle = cat.label;
+    uiText(g, catTitle, 21.0f, FontStyleBold, rgba(48, 34, 26, 248), kAtlasLinesLeft - 2.0f, 147.0f, 540.0f, 32.0f);
     Font lineFont(uiSansFamily(), 16.2f, FontStyleRegular, UnitPixel);
     struct WrappedRow { std::vector<std::wstring> segs; REAL height; };
     std::vector<WrappedRow> rows;
     REAL totalH = 0.0f;
     const REAL lineH = 28.0f, rowGap = 13.0f;
     const REAL availW = kAtlasLinesRight - (kAtlasLinesLeft + 36.0f);
-    for (size_t i = 0; i < cat.lines.size(); i++) {
+    // GDI+ reports slightly narrower advances for Latin/Hangul fallback fonts
+    // than DrawString actually paints. Keep a little extra right-side room so
+    // official English and Korean lines never run under the scrollbar.
+    const REAL wrapW = availW * (atlasLang == 0 ? 1.0f : 0.86f);
+    for (size_t i = 0; i < cat.lines[atlasLang].size(); i++) {
         WrappedRow row;
-        wrapAtlasLine(g, cat.lines[i], lineFont, availW, row.segs);
+        wrapAtlasLine(g, cat.lines[atlasLang][i], lineFont, wrapW, row.segs);
         row.height = (REAL)row.segs.size() * lineH + rowGap;
         rows.push_back(row);
         totalH += row.height;
@@ -2108,9 +2388,9 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
 
     wchar_t rightInfo[96];
     if (ui.atlasMaxScroll > 0)
-        _snwprintf(rightInfo, 95, L"%d 句台词  ·  滚轮或方向键浏览", (int)cat.lines.size());
+        _snwprintf(rightInfo, 95, AL(L"%d 句台词  ·  滚轮或方向键浏览", L"%d台詞 ・ ホイールまたは矢印キーで閲覧", L"%d lines · Scroll or use arrow keys", L"%d개 대사 · 휠/방향키로 스크롤"), (int)cat.lines[atlasLang].size());
     else
-        _snwprintf(rightInfo, 95, L"%d 句台词", (int)cat.lines.size());
+        _snwprintf(rightInfo, 95, AL(L"%d 句台词", L"%d台詞", L"%d lines", L"%d개 대사"), (int)cat.lines[atlasLang].size());
     uiText(g, rightInfo, 12.6f, FontStyleRegular, rgba(99, 70, 48, 232),
            kAtlasLinesRight - 300.0f, 147.0f, 300.0f, 32.0f, StringAlignmentFar);
     Pen rule(rgba(94, 66, 48, 44), 1.0f);
@@ -2163,9 +2443,9 @@ static void drawAtlas(Graphics& g, UiState& ui)
         addRoundRect(p, r, 24.0f);
         SolidBrush fill(rgba(255, 251, 245, 242));
         g.FillPath(&fill, &p);
-        uiText(g, L"还没有找到语音图鉴数据", 22.0f, FontStyleBold, rgba(48, 34, 26), r.X, r.Y + 34.0f, r.Width, 34.0f,
+        uiText(g, T(L"还没有找到语音图鉴数据", L"音声図鑑のデータが見つかりません", L"Voice Atlas data not found", L"음성 도감 데이터를 찾을 수 없습니다"), 22.0f, FontStyleBold, rgba(48, 34, 26), r.X, r.Y + 34.0f, r.Width, 34.0f,
                StringAlignmentCenter, uiSerifFamily());
-        uiText(g, L"请确认 voice_atlas.tsv 与 settings.exe 放在同一个文件夹。", 14.2f, FontStyleRegular,
+        uiText(g, T(L"请确认 voice_atlas.tsv 与 settings.exe 放在同一个文件夹。", L"voice_atlas.tsv が settings.exe と同じフォルダーにあるか確認してください。", L"Make sure voice_atlas.tsv is in the same folder as settings.exe.", L"voice_atlas.tsv가 settings.exe와 같은 폴더에 있는지 확인하세요."), 14.2f, FontStyleRegular,
                rgba(79, 53, 36, 238), r.X, r.Y + 82.0f, r.Width, 24.0f, StringAlignmentCenter);
     } else if (ui.atlasChar < 0) {
         ui.atlasMaxScroll = 0;
@@ -2180,8 +2460,11 @@ static void drawAtlas(Graphics& g, UiState& ui)
 static bool saveUiSettings(HWND hwnd, UiState& ui)
 {
     if (!saveSettings(config_path(), ui.s)) {
-        MessageBoxW(hwnd, L"无法写入设置文件 settings.ini。\n请检查 mod 文件夹是否可写，或是否被杀毒软件拦截。",
-                    L"SilverVoice 字幕设置", MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd, T(L"无法写入设置文件 settings.ini。\n请检查 mod 文件夹是否可写，或是否被杀毒软件拦截。",
+                            L"設定ファイル settings.ini を書き込めません。\nmod フォルダーが書き込み可能か、ウイルス対策ソフトにブロックされていないか確認してください。",
+                            L"Cannot write settings.ini.\nCheck that the mod folder is writable and not blocked by antivirus software.",
+                            L"settings.ini 파일을 쓸 수 없습니다.\nmod 폴더에 쓰기 권한이 있는지, 보안 프로그램이 차단하지 않는지 확인하세요."),
+                    T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_OK | MB_ICONERROR);
         return false;
     }
     ui.saved = normalized(ui.s);
@@ -2241,6 +2524,26 @@ static int hitDisplayChip(REAL x, REAL y)
     return -1;
 }
 
+static int hitUiLangChip(REAL x, REAL y)
+{
+    if (y < (REAL)kUiLangChipY - 3.0f || y > (REAL)(kUiLangChipY + kUiLangChipH + 3)) return -1;
+    for (int i = 0; i < 4; i++) {
+        REAL cx = (REAL)(kUiLangChipX + i * (kUiLangChipW + kUiLangChipGap));
+        if (x >= cx && x <= cx + kUiLangChipW) return i;
+    }
+    return -1;
+}
+
+static int hitAtlasLangChip(REAL x, REAL y)
+{
+    if (y < (REAL)kAtlasLangChipY - 3.0f || y > (REAL)(kAtlasLangChipY + kAtlasLangChipH + 3)) return -1;
+    for (int i = 0; i < 4; i++) {
+        REAL cx = (REAL)(kAtlasLangChipX + i * (kAtlasLangChipW + kAtlasLangChipGap));
+        if (x >= cx && x <= cx + kAtlasLangChipW) return i;
+    }
+    return -1;
+}
+
 static bool hitAtlasBack(REAL x, REAL y)
 {
     return x >= (REAL)kAtlasBackX - 2.0f && x <= (REAL)(kAtlasBackX + kAtlasBackW) + 2.0f &&
@@ -2261,8 +2564,11 @@ static void openSubtitleEditor(HWND hwnd)
     std::wstring path = dir + L"\\subs.tsv";
     DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-        MessageBoxW(hwnd, L"找不到字幕文件 subs.tsv。\n请确认它与 settings.exe 位于同一个 Mod 文件夹。",
-                    L"SilverVoice 字幕设置", MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd, T(L"找不到字幕文件 subs.tsv。\n请确认它与 settings.exe 位于同一个 Mod 文件夹。",
+                            L"字幕ファイル subs.tsv が見つかりません。\nsettings.exe と同じ Mod フォルダーにあるか確認してください。",
+                            L"Cannot find the subtitle file subs.tsv.\nMake sure it is in the same mod folder as settings.exe.",
+                            L"자막 파일 subs.tsv를 찾을 수 없습니다.\nsettings.exe와 같은 mod 폴더에 있는지 확인하세요."),
+                    T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_OK | MB_ICONERROR);
         return;
     }
     // CreateProcess with the explicit System32 path works even where the
@@ -2278,8 +2584,11 @@ static void openSubtitleEditor(HWND hwnd)
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
     } else {
-        MessageBoxW(hwnd, L"无法打开记事本。\n你可以在 Mod 文件夹中用文本编辑器手动打开 subs.tsv。",
-                    L"SilverVoice 字幕设置", MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd, T(L"无法打开记事本。\n你可以在 Mod 文件夹中用文本编辑器手动打开 subs.tsv。",
+                            L"メモ帳を開けませんでした。\nMod フォルダーの subs.tsv をテキストエディターで直接開いてください。",
+                            L"Could not open Notepad.\nOpen subs.tsv manually with a text editor in the mod folder.",
+                            L"메모장을 열 수 없습니다.\nmod 폴더의 subs.tsv를 텍스트 편집기로 직접 열어 주세요."),
+                    T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -2310,6 +2619,7 @@ static void clearAtlasHover(UiState& ui)
     ui.atlasHoverCat = -1;
     ui.atlasHoverBack = false;
     ui.atlasHoverEdit = false;
+    ui.atlasHoverLang = -1;
 }
 
 static void clearAtlasPressed(UiState& ui)
@@ -2318,6 +2628,7 @@ static void clearAtlasPressed(UiState& ui)
     ui.atlasPressedCat = -1;
     ui.atlasPressedBack = false;
     ui.atlasPressedEdit = false;
+    ui.atlasPressedLang = -1;
 }
 
 static void clampAtlasScroll(UiState& ui)
@@ -2379,11 +2690,13 @@ static void openConfirmClose(UiState& ui, HWND hwnd)
     ui.pressedButton = -1;
     ui.pressedLang = -1;
     ui.pressedDisplay = -1;
+    ui.pressedUiLang = -1;
     ui.activeSlider = -1;
     ui.hoverButton = -1;
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
     ui.hoverDisplay = -1;
+    ui.hoverUiLang = -1;
     ui.hoverWinClose = false;
     clearAtlasHover(ui);
     clearAtlasPressed(ui);
@@ -2399,6 +2712,7 @@ static void dismissConfirmClose(UiState& ui)
     ui.hoverSlider = -1;
     ui.hoverLang = -1;
     ui.hoverDisplay = -1;
+    ui.hoverUiLang = -1;
     ui.hoverWinClose = false;
     clearAtlasHover(ui);
 }
@@ -2418,13 +2732,15 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
         bool hc = hitWinClose(x, y);
         bool hb = hitAtlasBack(x, y);
         bool he = hitAtlasEdit(x, y);
+        int hlang = hitAtlasLangChip(x, y);
         int card = -1, cat = -1;
         if (ui.atlasChar < 0) card = hitAtlasCard(x, y);
         else cat = hitAtlasCat(ui, x, y);
-        if (hb != ui.atlasHoverBack || he != ui.atlasHoverEdit || card != ui.atlasHoverCard ||
+        if (hb != ui.atlasHoverBack || he != ui.atlasHoverEdit || hlang != ui.atlasHoverLang || card != ui.atlasHoverCard ||
             cat != ui.atlasHoverCat || hc != ui.hoverWinClose) {
             ui.atlasHoverBack = hb;
             ui.atlasHoverEdit = he;
+            ui.atlasHoverLang = hlang;
             ui.atlasHoverCard = card;
             ui.atlasHoverCat = cat;
             ui.hoverWinClose = hc;
@@ -2437,12 +2753,14 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
     int hs = hitSlider(x, y);
     int hl = hitLangChip(x, y);
     int hd = hitDisplayChip(x, y);
+    int hu = hitUiLangChip(x, y);
     bool hc = hitWinClose(x, y);
-    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hd != ui.hoverDisplay || hc != ui.hoverWinClose) {
+    if (hb != ui.hoverButton || hs != ui.hoverSlider || hl != ui.hoverLang || hd != ui.hoverDisplay || hu != ui.hoverUiLang || hc != ui.hoverWinClose) {
         ui.hoverButton = hb;
         ui.hoverSlider = hs;
         ui.hoverLang = hl;
         ui.hoverDisplay = hd;
+        ui.hoverUiLang = hu;
         ui.hoverWinClose = hc;
         InvalidateRect(hwnd, NULL, FALSE);
     }
@@ -2470,7 +2788,8 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             ScreenToClient(hwnd, &p);
             REAL x = (REAL)(p.x / ui.scale), y = (REAL)(p.y / ui.scale);
             if (!ui.confirmClose && y >= 0.0f && y <= 114.0f && !hitWinClose(x, y) &&
-                (ui.atlasOpen ? !hitAtlasBack(x, y) : (hitLangChip(x, y) < 0 && hitDisplayChip(x, y) < 0))) return HTCAPTION;
+                (ui.atlasOpen ? (!hitAtlasBack(x, y) && hitAtlasLangChip(x, y) < 0)
+                              : (hitLangChip(x, y) < 0 && hitDisplayChip(x, y) < 0 && hitUiLangChip(x, y) < 0))) return HTCAPTION;
             return HTCLIENT;
         }
         case WM_PAINT: {
@@ -2516,6 +2835,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 return 0;
             }
             if (ui.atlasOpen) {
+                int atlasChip = hitAtlasLangChip((REAL)p.x, (REAL)p.y);
+                if (atlasChip >= 0) {
+                    ui.atlasPressedLang = atlasChip;
+                    ui.atlasHoverLang = atlasChip;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
                 if (hitAtlasEdit((REAL)p.x, (REAL)p.y)) {
                     ui.atlasPressedEdit = true;
                     ui.atlasHoverEdit = true;
@@ -2565,6 +2892,14 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            int uiLang = hitUiLangChip((REAL)p.x, (REAL)p.y);
+            if (uiLang >= 0) {
+                ui.pressedUiLang = uiLang;
+                ui.hoverUiLang = uiLang;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             int btn = -1;
             if (hitButton(ui, (REAL)p.x, (REAL)p.y, btn)) {
                 ui.pressedButton = btn;
@@ -2601,12 +2936,13 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
-            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
-                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit) {
+            if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverDisplay != -1 || ui.hoverUiLang != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
+                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit || ui.atlasHoverLang != -1) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
                 ui.hoverDisplay = -1;
+                ui.hoverUiLang = -1;
                 ui.hoverWinClose = false;
                 ui.hoverModal = -1;
                 clearAtlasHover(ui);
@@ -2615,14 +2951,18 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         case WM_LBUTTONUP: {
             POINT up = logicalMouse(hwnd, l);
-            if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit) {
+            if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit || ui.atlasPressedLang >= 0) {
                 bool wasBack = ui.atlasPressedBack;
                 bool wasEdit = ui.atlasPressedEdit;
+                int wasLang = ui.atlasPressedLang;
                 int card = ui.atlasPressedCard;
                 int cat = ui.atlasPressedCat;
                 clearAtlasPressed(ui);
                 ReleaseCapture();
-                if (wasEdit && hitAtlasEdit((REAL)up.x, (REAL)up.y)) {
+                if (wasLang >= 0 && hitAtlasLangChip((REAL)up.x, (REAL)up.y) == wasLang) {
+                    ui.atlasLang = kDisplayCodes[wasLang];
+                    ui.atlasScroll = 0;
+                } else if (wasEdit && hitAtlasEdit((REAL)up.x, (REAL)up.y)) {
                     openSubtitleEditor(hwnd);
                 } else if (wasBack && hitAtlasBack((REAL)up.x, (REAL)up.y)) {
                     if (ui.atlasChar >= 0) {
@@ -2658,6 +2998,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     if (pressed == 3) {
                         if (!ui.atlasOpen) {
                             ui.atlasOpen = true;
+                            ui.atlasLang = ui.s.uiLang;
                             ui.atlasChar = -1;
                             ui.atlasCat = 0;
                             ui.atlasScroll = 0;
@@ -2705,6 +3046,19 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 InvalidateRect(hwnd, NULL, FALSE);
                 return 0;
             }
+            if (ui.pressedUiLang >= 0) {
+                int pressed = ui.pressedUiLang;
+                ui.pressedUiLang = -1;
+                ReleaseCapture();
+                if (hitUiLangChip((REAL)up.x, (REAL)up.y) == pressed) {
+                    ui.s.uiLang = kDisplayCodes[pressed];
+                    SetWindowTextW(hwnd, T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"));
+                    ui.dirty = !sameSettings(ui.s, ui.saved);
+                    ui.feedback = 0;
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             if (ui.pressedModal >= 0) {
                 int pressed = ui.pressedModal;
                 ui.pressedModal = -1;
@@ -2721,7 +3075,9 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     } else if (pressed == 2) {
                         dismissConfirmClose(ui);
                         if (ui.dirty) {
-                            int r = MessageBoxW(hwnd, L"有尚未保存的更改，要先保存吗？", L"SilverVoice 字幕设置", MB_YESNOCANCEL | MB_ICONQUESTION);
+                            int r = MessageBoxW(hwnd,
+                                T(L"有尚未保存的更改，要先保存吗？", L"未保存の変更があります。保存しますか？", L"You have unsaved changes. Save them first?", L"저장하지 않은 변경이 있습니다. 먼저 저장할까요?"),
+                                T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정"), MB_YESNOCANCEL | MB_ICONQUESTION);
                             if (r == IDCANCEL) { InvalidateRect(hwnd, NULL, FALSE); return 0; }
                             if (r == IDYES && !saveUiSettings(hwnd, ui)) { InvalidateRect(hwnd, NULL, FALSE); return 0; }
                         }
@@ -2740,12 +3096,13 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         }
         case WM_CAPTURECHANGED:
-            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedModal >= 0 ||
-                ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit) {
+            if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedDisplay >= 0 || ui.pressedUiLang >= 0 || ui.pressedModal >= 0 ||
+                ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit || ui.atlasPressedLang >= 0) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
                 ui.pressedLang = -1;
                 ui.pressedDisplay = -1;
+                ui.pressedUiLang = -1;
                 ui.pressedModal = -1;
                 clearAtlasPressed(ui);
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -2775,7 +3132,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     return TRUE;
                 }
                 if (ui.atlasOpen) {
-                    if (hitAtlasBack(x, y) || hitAtlasEdit(x, y) || (ui.atlasChar < 0 && hitAtlasCard(x, y) >= 0) ||
+                    if (hitAtlasBack(x, y) || hitAtlasEdit(x, y) || hitAtlasLangChip(x, y) >= 0 || (ui.atlasChar < 0 && hitAtlasCard(x, y) >= 0) ||
                         hitAtlasCat(ui, x, y) >= 0 || hitWinClose(x, y))
                         SetCursor(LoadCursorW(NULL, IDC_HAND));
                     else
@@ -2783,7 +3140,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     return TRUE;
                 }
                 int b;
-                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitDisplayChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
+                if (hitSlider(x, y) >= 0 || hitLangChip(x, y) >= 0 || hitDisplayChip(x, y) >= 0 || hitUiLangChip(x, y) >= 0 || hitButton(ui, x, y, b) || hitWinClose(x, y)) {
                     SetCursor(LoadCursorW(NULL, IDC_HAND));
                     return TRUE;
                 }
@@ -2896,7 +3253,8 @@ static int runSettings(HINSTANCE hInst)
     DWORD style = WS_POPUP;
     int wx = wa.left + ((wa.right - wa.left) - ww) / 2;
     int wy = wa.top + ((wa.bottom - wa.top) - wh) / 2;
-    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, kSettingsClass, L"SilverVoice 字幕设置", style, wx, wy, ww, wh, NULL, NULL, hInst, NULL);
+    std::wstring title = T(L"SilverVoice 字幕设置", L"SilverVoice 字幕設定", L"SilverVoice Subtitle Settings", L"SilverVoice 자막 설정");
+    HWND hwnd = CreateWindowExW(WS_EX_APPWINDOW, kSettingsClass, title.c_str(), style, wx, wy, ww, wh, NULL, NULL, hInst, NULL);
     if (!hwnd) return 1;
     int radius = (int)llround(22.0 * ui.scale);
     HRGN region = CreateRoundRectRgn(0, 0, ww + 1, wh + 1, radius * 2, radius * 2);
