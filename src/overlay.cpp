@@ -733,7 +733,7 @@ static const int kModalMinX = 490;
 static const int kModalMinW = 148;
 static const int kModalCloseX = 650;
 static const int kModalCloseW = 166;
-static const wchar_t* kUiVersion = L"v1.0.1";
+static const wchar_t* kUiVersion = L"v1.0.0";
 
 // Voice Atlas layout. The catalogue shows all companions at once, with the two
 // protagonist voice sets kept in their own smaller row below. The detail view
