@@ -910,6 +910,18 @@ static const wchar_t* displayLabel(int idx)
     }
 }
 
+// Interface-language choices name each language in that language, so the
+// control stays recognizable before the window has been translated.
+static const wchar_t* uiLangLabel(int idx)
+{
+    switch (idx) {
+        case 0: return L"中文";
+        case 1: return L"日本語";
+        case 2: return L"English";
+        default: return L"한국어";
+    }
+}
+
 static int displayLangIndex(const SubtitleSettings& s)
 {
     for (int i = 0; i < 4; i++) if (s.displayLang == kDisplayCodes[i]) return i;
@@ -1399,7 +1411,7 @@ static void drawUiLangChip(Graphics& g, int idx, bool on, bool hover, bool press
 {
     drawChoiceChip(g, (REAL)(kUiLangChipX + idx * (kUiLangChipW + kUiLangChipGap)),
                    (REAL)kUiLangChipY, (REAL)kUiLangChipW, (REAL)kUiLangChipH,
-                   displayLabel(idx), on, hover, pressed);
+                   uiLangLabel(idx), on, hover, pressed);
 }
 
 static void drawAtlasLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
@@ -1898,7 +1910,7 @@ static void drawSettings(Graphics& g, const UiState& ui)
                         ui.pressedDisplay == i);
     }
     // Third row: independent interface language for these settings windows.
-    uiText(g, T(L"界面语言", L"表示言語", L"UI lang", L"UI 언어"), 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
+    uiText(g, L"Language", 12.4f, FontStyleBold, rgba(94, 59, 31, 232),
            702.0f, (REAL)kUiLangChipY, 70.0f, (REAL)kUiLangChipH);
     int chosenUi = languageIndex(ui.s.uiLang);
     for (int i = 0; i < 4; i++) {
