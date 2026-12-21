@@ -1756,28 +1756,11 @@ static void drawAtlasList(Graphics& g, const UiState& ui)
         Pen rim(hover ? rgba(153, 100, 50, 198) : rgba(255, 255, 255, 190), hover ? 1.35f : 1.1f);
         g.DrawPath(&rim, &path);
 
-        // Brass monogram seal. It is typographic, not a stand-in for official
-        // character portraits, so no external artwork is required.
-        const REAL mx = r.X + 31.0f, my = r.Y + sink + 29.0f;
-        SolidBrush sealShadow(rgba(91, 56, 29, 34));
-        g.FillEllipse(&sealShadow, mx - 18.0f, my - 17.0f, 38.0f, 38.0f);
-        LinearGradientBrush sealFill(PointF(mx, my - 18.0f), PointF(mx, my + 18.0f),
-                                     ch.protagonist ? rgba(253, 232, 220, 238) : rgba(251, 233, 199, 236),
-                                     ch.protagonist ? rgba(235, 197, 174, 232) : rgba(226, 194, 145, 232));
-        g.FillEllipse(&sealFill, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
-        Pen sealRim(rgba(151, 100, 52, 158), 1.25f);
-        g.DrawEllipse(&sealRim, mx - 18.0f, my - 18.0f, 36.0f, 36.0f);
-        std::wstring glyph;
-        if (ch.protagonist) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
-        else glyph = ch.name.substr(0, 1);
-        uiText(g, glyph, 19.0f, FontStyleBold, rgba(86, 52, 26, 246), mx - 18.0f, my - 18.0f, 36.0f, 36.0f,
-               StringAlignmentCenter, uiSerifFamily());
-
-        uiText(g, ch.name, 17.4f, FontStyleBold, rgba(42, 30, 24, 248), r.X + 62.0f, r.Y + sink + 7.0f,
-               140.0f, 24.0f);
+        uiText(g, ch.name, 17.4f, FontStyleBold, rgba(42, 30, 24, 248), r.X + 22.0f, r.Y + sink + 7.0f,
+               160.0f, 24.0f);
         std::wstring sub = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
-        uiText(g, sub, 11.8f, FontStyleRegular, rgba(82, 57, 42, 242), r.X + 62.0f, r.Y + sink + 31.0f,
-               120.0f, 18.0f);
+        uiText(g, sub, 11.8f, FontStyleRegular, rgba(82, 57, 42, 242), r.X + 22.0f, r.Y + sink + 31.0f,
+               150.0f, 18.0f);
         wchar_t countText[32];
         _snwprintf(countText, 31, L"%d 句", ch.totalLines());
         uiText(g, countText, 12.0f, FontStyleBold, rgba(116, 70, 29, hover ? 255 : 244),
@@ -1843,24 +1826,8 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
     wchar_t codeLine[96];
     _snwprintf(codeLine, 95, L"%s   ·   %s", ch.code.c_str(), ch.protagonist ? L"主角声线" : L"同行者");
     uiText(g, codeLine, 11.3f, FontStyleBold, rgba(112, 72, 36, 238), 70.0f, 148.0f, 220.0f, 18.0f);
-    uiText(g, ch.name, 30.0f, FontStyleBold, rgba(42, 29, 23), 69.0f, 169.0f, 166.0f, 45.0f,
+    uiText(g, ch.name, 30.0f, FontStyleBold, rgba(42, 29, 23), 69.0f, 169.0f, 226.0f, 45.0f,
            StringAlignmentNear, uiSerifFamily());
-
-    // Identity seal on the left panel.
-    const REAL mx = 268.0f, my = 193.0f;
-    SolidBrush sealShadow(rgba(85, 52, 28, 32));
-    g.FillEllipse(&sealShadow, mx - 35.0f + 1.0f, my - 33.0f, 72.0f, 72.0f);
-    LinearGradientBrush sealFill(PointF(mx, my - 34.0f), PointF(mx, my + 34.0f),
-                                 ch.protagonist ? rgba(253, 232, 220, 242) : rgba(252, 235, 204, 240),
-                                 ch.protagonist ? rgba(235, 197, 174, 236) : rgba(226, 194, 145, 236));
-    g.FillEllipse(&sealFill, mx - 34.0f, my - 34.0f, 68.0f, 68.0f);
-    Pen sealRim(rgba(151, 100, 52, 170), 1.4f);
-    g.DrawEllipse(&sealRim, mx - 34.0f, my - 34.0f, 68.0f, 68.0f);
-    std::wstring glyph;
-    if (ch.protagonist) glyph = (ch.name.find(L"女") != std::wstring::npos) ? L"女" : L"男";
-    else glyph = ch.name.substr(0, 1);
-    uiText(g, glyph, 34.0f, FontStyleBold, rgba(86, 52, 26, 246), mx - 34.0f, my - 34.0f, 68.0f, 68.0f,
-           StringAlignmentCenter, uiSerifFamily());
 
     std::wstring roleLine = ch.protagonist ? L"主角声线" : (ch.role.empty() ? L"同行者" : ch.role);
     wchar_t stat[64];
