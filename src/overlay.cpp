@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include <string>
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
 #include <cmath>
 
@@ -726,9 +727,9 @@ static const int kAtlasGridY = 160;
 static const int kAtlasCardW = 268;
 static const int kAtlasCardH = 58;
 static const int kAtlasCardGapX = 11;
-static const int kAtlasCardGapY = 9;
+static const int kAtlasCardGapY = 4;
 static const int kAtlasGridCols = 4;
-static const int kAtlasSpecialY = 526;
+static const int kAtlasSpecialY = 498;
 static const REAL kAtlasLeftX = 46.0f;
 static const REAL kAtlasTopY = 132.0f;
 static const REAL kAtlasLeftW = 274.0f;
@@ -744,6 +745,15 @@ static const int kAtlasCatY = 282;
 static const int kAtlasCatW = 226;
 static const int kAtlasCatH = 32;
 static const int kAtlasCatPitch = 38;
+// Footer help bar: stays visible on both the roster and the detail pages.
+static const REAL kAtlasNoticeX = 46.0f;
+static const REAL kAtlasNoticeY = 562.0f;
+static const REAL kAtlasNoticeW = 1108.0f;
+static const REAL kAtlasNoticeH = 52.0f;
+static const int kAtlasEditX = 982;
+static const int kAtlasEditY = 570;
+static const int kAtlasEditW = 156;
+static const int kAtlasEditH = 36;
 
 struct UiState {
     SubtitleSettings s;
@@ -777,6 +787,8 @@ struct UiState {
     int atlasPressedCat = -1;
     bool atlasHoverBack = false;
     bool atlasPressedBack = false;
+    bool atlasHoverEdit = false;
+    bool atlasPressedEdit = false;
     int atlasScroll = 0;
     int atlasMaxScroll = 0;
 };
@@ -974,6 +986,8 @@ struct AtlasCategory {
     std::wstring key;
     std::wstring label;
     std::vector<std::wstring> lines;
+    // Chinese-dub media id for each raw row; cleared after edits are merged.
+    std::vector<std::wstring> lineKeys;
 };
 
 struct AtlasChar {
@@ -1002,6 +1016,50 @@ static std::wstring utf8ToWide(const std::string& s)
     std::wstring out((size_t)n, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &out[0], n);
     return out;
+}
+
+// A player may edit subs.tsv by hand. Every generated atlas row remembers
+// which zh recording it corresponds to, so a corrected zh line also shows up
+// in the atlas the next time this settings window starts.
+static std::unordered_map<std::wstring, std::wstring> loadZhSubtitleEdits()
+{
+    std::unordered_map<std::wstring, std::wstring> edits;
+    std::wstring path = module_dir() + L"\\subs.tsv";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return edits;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size <= 0 || size > 16 * 1024 * 1024) { fclose(f); return edits; }
+    std::string raw((size_t)size, '\0');
+    size_t got = fread(&raw[0], 1, (size_t)size, f);
+    fclose(f);
+    raw.resize(got);
+    if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF &&
+        (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF) {
+        raw.erase(0, 3);
+    }
+    size_t start = 0;
+    while (start < raw.size()) {
+        size_t end = raw.find('\n', start);
+        if (end == std::string::npos) end = raw.size();
+        std::string line = raw.substr(start, end - start);
+        start = end + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> col;
+        size_t p = 0;
+        for (;;) {
+            size_t tab = line.find('\t', p);
+            if (tab == std::string::npos) { col.push_back(line.substr(p)); break; }
+            col.push_back(line.substr(p, tab - p));
+            p = tab + 1;
+        }
+        if (col.size() >= 5 && col[0] == "zh" && !col[2].empty() && !col[4].empty()) {
+            edits[utf8ToWide(col[2])] = utf8ToWide(col[4]);
+        }
+    }
+    return edits;
 }
 
 static bool loadVoiceAtlas()
@@ -1068,10 +1126,27 @@ static bool loadVoiceAtlas()
         ch->recordings++;
         std::wstring wtxt = utf8ToWide(col[6]);
         std::vector<std::wstring>& lines = ch->cats.back().lines;
-        // Several Wwise variants reuse the same official line (for example the
-        // same battle bark for different triggers). Keep the recording count,
-        // but list the reader-facing line once per category.
-        if (std::find(lines.begin(), lines.end(), wtxt) == lines.end()) lines.push_back(wtxt);
+        lines.push_back(wtxt);
+        ch->cats.back().lineKeys.push_back(col.size() >= 8 ? utf8ToWide(col[7]) : std::wstring());
+    }
+    // Bring in the player's zh text edits, then collapse identical entries.
+    // Keeping raw rows until now avoids leaving a stale duplicate behind.
+    std::unordered_map<std::wstring, std::wstring> edits = loadZhSubtitleEdits();
+    for (size_t ci = 0; ci < g_atlas.size(); ci++) {
+        for (size_t ki = 0; ki < g_atlas[ci].cats.size(); ki++) {
+            AtlasCategory& cat = g_atlas[ci].cats[ki];
+            std::vector<std::wstring> merged;
+            for (size_t li = 0; li < cat.lines.size(); li++) {
+                std::wstring wtxt = cat.lines[li];
+                if (li < cat.lineKeys.size() && !cat.lineKeys[li].empty()) {
+                    auto it = edits.find(cat.lineKeys[li]);
+                    if (it != edits.end()) wtxt = it->second;
+                }
+                if (std::find(merged.begin(), merged.end(), wtxt) == merged.end()) merged.push_back(wtxt);
+            }
+            cat.lines.swap(merged);
+            cat.lineKeys.clear();
+        }
     }
     return !g_atlas.empty();
 }
@@ -1735,7 +1810,7 @@ static void drawAtlasList(Graphics& g, const UiState& ui)
         }
     };
     heading(134.0f, L"同行者", L"19 位可收录角色  ·  按角色编号排列", 300.0f);
-    heading(502.0f, L"主角侦探", L"同一人的两组声线  ·  不计入同行者", 300.0f);
+    heading(474.0f, L"主角侦探", L"同一人的两组声线  ·  不计入同行者", 300.0f);
 
     for (int i = 0; i < (int)g_atlas.size(); i++) {
         const AtlasChar& ch = g_atlas[i];
@@ -1788,6 +1863,41 @@ static void drawAtlasList(Graphics& g, const UiState& ui)
         g.DrawLine(&arrow, ax - 4.0f, ay - 4.0f, ax, ay);
         g.DrawLine(&arrow, ax, ay, ax - 4.0f, ay + 4.0f);
     }
+}
+
+static void drawAtlasNotice(Graphics& g, const UiState& ui)
+{
+    const RectF r(kAtlasNoticeX, kAtlasNoticeY, kAtlasNoticeW, kAtlasNoticeH);
+    GraphicsPath shadowPath;
+    addRoundRect(shadowPath, RectF(r.X, r.Y + 3.0f, r.Width, r.Height), 16.0f);
+    SolidBrush shadow(rgba(70, 45, 28, 28));
+    g.FillPath(&shadow, &shadowPath);
+
+    GraphicsPath p;
+    addRoundRect(p, r, 16.0f);
+    LinearGradientBrush fill(PointF(r.X, r.Y), PointF(r.X, r.Y + r.Height),
+                             rgba(255, 250, 241, 224), rgba(252, 239, 220, 218));
+    g.FillPath(&fill, &p);
+    Pen rim(rgba(153, 102, 52, 104), 1.1f);
+    g.DrawPath(&rim, &p);
+
+    // A small brass information medallion introduces the help text without
+    // competing with the character cards above.
+    const REAL cx = r.X + 30.0f, cy = r.Y + r.Height * 0.5f;
+    SolidBrush halo(rgba(244, 219, 171, 214));
+    g.FillEllipse(&halo, cx - 15.0f, cy - 15.0f, 30.0f, 30.0f);
+    Pen ring(rgba(151, 97, 44, 170), 1.3f);
+    g.DrawEllipse(&ring, cx - 15.0f, cy - 15.0f, 30.0f, 30.0f);
+    uiText(g, L"i", 17.0f, FontStyleBold, rgba(103, 61, 27, 248),
+           cx - 15.0f, cy - 16.0f, 30.0f, 30.0f, StringAlignmentCenter, uiSerifFamily());
+
+    uiText(g, L"字幕为听译校订文本，可能与角色中配语音实际说出的字词略有出入，但意思相同，部分差异源于官方文本错误。",
+           14.0f, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
+    uiText(g, L"点右侧按钮打开字幕文件，修改对应语音行并保存；重开游戏生效，图鉴在重开设置后同步 zh（中配）行。",
+           12.8f, FontStyleRegular, rgba(78, 53, 37, 244), r.X + 58.0f, r.Y + 29.0f, 860.0f, 22.0f);
+
+    drawButton(g, kAtlasEditX, kAtlasEditY, kAtlasEditW, kAtlasEditH, L"修改字幕文件", 3,
+               ui.atlasHoverEdit, ui.atlasPressedEdit);
 }
 
 static void wrapAtlasLine(Graphics& g, const std::wstring& text, Font& font, REAL maxW,
@@ -1989,6 +2099,7 @@ static void drawAtlas(Graphics& g, UiState& ui)
     } else {
         drawAtlasDetail(g, ui);
     }
+    drawAtlasNotice(g, ui);
     if (ui.confirmClose) drawModal(g, ui);
 }
 
@@ -2052,6 +2163,42 @@ static bool hitAtlasBack(REAL x, REAL y)
            y >= (REAL)kAtlasBackY - 3.0f && y <= (REAL)(kAtlasBackY + kAtlasBackH) + 3.0f;
 }
 
+static bool hitAtlasEdit(REAL x, REAL y)
+{
+    return x >= (REAL)kAtlasEditX - 2.0f && x <= (REAL)(kAtlasEditX + kAtlasEditW) + 2.0f &&
+           y >= (REAL)kAtlasEditY - 3.0f && y <= (REAL)(kAtlasEditY + kAtlasEditH) + 3.0f;
+}
+
+// Open the subtitle table that this mod actually loads, in Notepad, so a
+// player can correct a mistaken line without digging through the mod folder.
+static void openSubtitleEditor(HWND hwnd)
+{
+    std::wstring dir = module_dir();
+    std::wstring path = dir + L"\\subs.tsv";
+    DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        MessageBoxW(hwnd, L"找不到字幕文件 subs.tsv。\n请确认它与 settings.exe 位于同一个 Mod 文件夹。",
+                    L"SilverVoice 字幕设置", MB_OK | MB_ICONERROR);
+        return;
+    }
+    // CreateProcess with the explicit System32 path works even where the
+    // notepad.exe App Execution Alias refuses ShellExecuteW with error 5.
+    wchar_t winDir[MAX_PATH] = { 0 };
+    UINT n = GetSystemDirectoryW(winDir, MAX_PATH);
+    std::wstring exe = (n > 0 && n < MAX_PATH) ? std::wstring(winDir) + L"\\notepad.exe" : L"notepad.exe";
+    std::wstring cmd = L"\"" + exe + L"\" \"" + path + L"\"";
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi = {};
+    BOOL ok = CreateProcessW(exe.c_str(), &cmd[0], NULL, NULL, FALSE, 0, NULL, dir.c_str(), &si, &pi);
+    if (ok) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    } else {
+        MessageBoxW(hwnd, L"无法打开记事本。\n你可以在 Mod 文件夹中用文本编辑器手动打开 subs.tsv。",
+                    L"SilverVoice 字幕设置", MB_OK | MB_ICONERROR);
+    }
+}
+
 static int hitAtlasCard(REAL x, REAL y)
 {
     for (int i = 0; i < (int)g_atlas.size(); i++) {
@@ -2078,6 +2225,7 @@ static void clearAtlasHover(UiState& ui)
     ui.atlasHoverCard = -1;
     ui.atlasHoverCat = -1;
     ui.atlasHoverBack = false;
+    ui.atlasHoverEdit = false;
 }
 
 static void clearAtlasPressed(UiState& ui)
@@ -2085,6 +2233,7 @@ static void clearAtlasPressed(UiState& ui)
     ui.atlasPressedCard = -1;
     ui.atlasPressedCat = -1;
     ui.atlasPressedBack = false;
+    ui.atlasPressedEdit = false;
 }
 
 static void clampAtlasScroll(UiState& ui)
@@ -2181,11 +2330,14 @@ static void updateHover(UiState& ui, HWND hwnd, REAL x, REAL y)
     if (ui.atlasOpen) {
         bool hc = hitWinClose(x, y);
         bool hb = hitAtlasBack(x, y);
+        bool he = hitAtlasEdit(x, y);
         int card = -1, cat = -1;
         if (ui.atlasChar < 0) card = hitAtlasCard(x, y);
         else cat = hitAtlasCat(ui, x, y);
-        if (hb != ui.atlasHoverBack || card != ui.atlasHoverCard || cat != ui.atlasHoverCat || hc != ui.hoverWinClose) {
+        if (hb != ui.atlasHoverBack || he != ui.atlasHoverEdit || card != ui.atlasHoverCard ||
+            cat != ui.atlasHoverCat || hc != ui.hoverWinClose) {
             ui.atlasHoverBack = hb;
+            ui.atlasHoverEdit = he;
             ui.atlasHoverCard = card;
             ui.atlasHoverCat = cat;
             ui.hoverWinClose = hc;
@@ -2275,6 +2427,13 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                 return 0;
             }
             if (ui.atlasOpen) {
+                if (hitAtlasEdit((REAL)p.x, (REAL)p.y)) {
+                    ui.atlasPressedEdit = true;
+                    ui.atlasHoverEdit = true;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
                 if (hitAtlasBack((REAL)p.x, (REAL)p.y)) {
                     ui.atlasPressedBack = true;
                     ui.atlasHoverBack = true;
@@ -2346,7 +2505,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         case WM_MOUSELEAVE:
             ui.trackingMouse = false;
             if (ui.hoverButton != -1 || ui.hoverSlider != -1 || ui.hoverLang != -1 || ui.hoverWinClose || ui.hoverModal != -1 ||
-                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack) {
+                ui.atlasHoverCard != -1 || ui.atlasHoverCat != -1 || ui.atlasHoverBack || ui.atlasHoverEdit) {
                 ui.hoverButton = -1;
                 ui.hoverSlider = -1;
                 ui.hoverLang = -1;
@@ -2358,13 +2517,16 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
             return 0;
         case WM_LBUTTONUP: {
             POINT up = logicalMouse(hwnd, l);
-            if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0) {
+            if (ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit) {
                 bool wasBack = ui.atlasPressedBack;
+                bool wasEdit = ui.atlasPressedEdit;
                 int card = ui.atlasPressedCard;
                 int cat = ui.atlasPressedCat;
                 clearAtlasPressed(ui);
                 ReleaseCapture();
-                if (wasBack && hitAtlasBack((REAL)up.x, (REAL)up.y)) {
+                if (wasEdit && hitAtlasEdit((REAL)up.x, (REAL)up.y)) {
+                    openSubtitleEditor(hwnd);
+                } else if (wasBack && hitAtlasBack((REAL)up.x, (REAL)up.y)) {
                     if (ui.atlasChar >= 0) {
                         ui.atlasChar = -1;
                         ui.atlasCat = 0;
@@ -2469,7 +2631,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         }
         case WM_CAPTURECHANGED:
             if (ui.activeSlider >= 0 || ui.pressedButton >= 0 || ui.pressedLang >= 0 || ui.pressedModal >= 0 ||
-                ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0) {
+                ui.atlasPressedBack || ui.atlasPressedCard >= 0 || ui.atlasPressedCat >= 0 || ui.atlasPressedEdit) {
                 ui.activeSlider = -1;
                 ui.pressedButton = -1;
                 ui.pressedLang = -1;
@@ -2502,7 +2664,7 @@ static LRESULT CALLBACK settingsProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
                     return TRUE;
                 }
                 if (ui.atlasOpen) {
-                    if (hitAtlasBack(x, y) || (ui.atlasChar < 0 && hitAtlasCard(x, y) >= 0) ||
+                    if (hitAtlasBack(x, y) || hitAtlasEdit(x, y) || (ui.atlasChar < 0 && hitAtlasCard(x, y) >= 0) ||
                         hitAtlasCat(ui, x, y) >= 0 || hitWinClose(x, y))
                         SetCursor(LoadCursorW(NULL, IDC_HAND));
                     else
