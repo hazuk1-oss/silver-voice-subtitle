@@ -1891,9 +1891,9 @@ static void drawAtlasNotice(Graphics& g, const UiState& ui)
     uiText(g, L"i", 17.0f, FontStyleBold, rgba(103, 61, 27, 248),
            cx - 15.0f, cy - 16.0f, 30.0f, 30.0f, StringAlignmentCenter, uiSerifFamily());
 
-    uiText(g, L"字幕为听译校订文本，可能与角色中配语音实际说出的字词略有出入，但意思相同，部分差异源于官方文本错误。",
+    uiText(g, L"官方文本与角色中配语音实际说出的字词略有出入，但意思相同，字幕为AI听译校订文本。",
            14.0f, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
-    uiText(g, L"点右侧按钮打开字幕文件，修改对应语音行并保存；重开游戏生效，图鉴在重开设置后同步 zh（中配）行。",
+    uiText(g, L"点右侧按钮打开字幕文件，修改对应语音行并保存，重开游戏生效。",
            12.8f, FontStyleRegular, rgba(78, 53, 37, 244), r.X + 58.0f, r.Y + 29.0f, 860.0f, 22.0f);
 
     drawButton(g, kAtlasEditX, kAtlasEditY, kAtlasEditW, kAtlasEditH, L"修改字幕文件", 3,
