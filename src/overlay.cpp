@@ -927,6 +927,17 @@ static const wchar_t* langLabel(int idx)
     }
 }
 
+// Display order for the voice-pack switches: 中、日、英、韩.
+// The underlying indices still match settings.ini, the saved bit layout and
+// the runtime voice-language mask; only the visible slots and hit-test change.
+static const int kLangChipOrder[4] = { 1, 0, 2, 3 };
+
+static int langChipSlot(int idx)
+{
+    for (int slot = 0; slot < 4; slot++) if (kLangChipOrder[slot] == idx) return slot;
+    return idx;
+}
+
 static bool* langSetting(SubtitleSettings& s, int idx)
 {
     switch (idx) {
@@ -1435,7 +1446,7 @@ static void drawChoiceChip(Graphics& g, REAL x, REAL y, REAL w, REAL h,
 
 static void drawLangChip(Graphics& g, int idx, bool on, bool hover, bool pressed)
 {
-    drawChoiceChip(g, (REAL)(kLangChipX + idx * (kLangChipW + kLangChipGap)),
+    drawChoiceChip(g, (REAL)(kLangChipX + langChipSlot(idx) * (kLangChipW + kLangChipGap)),
                    (REAL)kLangChipY, (REAL)kLangChipW, (REAL)kLangChipH,
                    langLabel(idx), on, hover, pressed);
 }
@@ -2198,10 +2209,10 @@ static void drawSettings(Graphics& g, const UiState& ui)
     uiText(g, L"SILVERVOICE   ·   SUBTITLE DISPLAY", 11.0f, FontStyleBold, rgba(103, 68, 36, 240),
            65.0f, 21.0f, 420.0f, 20.0f);
     uiText(g, T(L"字幕设置", L"字幕設定", L"Subtitle Settings", L"자막 설정"), 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f, StringAlignmentNear, uiSerifFamily());
-    uiText(g, T(L"日 / 中 / 英 / 韩语音字幕   ·   四语文本   ·   可读性与显示位置",
-                L"日・中・英・韓の音声字幕 ・ 4言語テキスト ・ 読みやすさと表示位置",
-                L"Subtitles for JA / ZH / EN / KO voices · 4 text languages · readability & placement",
-                L"일·중·영·한 음성 자막 · 4개 언어 텍스트 · 가독성 및 표시 위치"),
+    uiText(g, T(L"中 / 日 / 英 / 韩语音字幕   ·   四语文本   ·   可读性与显示位置",
+                L"中・日・英・韓の音声字幕 ・ 4言語テキスト ・ 読みやすさと表示位置",
+                L"Subtitles for ZH / JA / EN / KO voices · 4 text languages · readability & placement",
+                L"중·일·영·한 음성 자막 · 4개 언어 텍스트 · 가독성 및 표시 위치"),
             14.5f, FontStyleRegular, rgba(47, 33, 26, 248),
            49.0f, 97.0f, 680.0f, 22.0f);
 
@@ -2865,9 +2876,9 @@ static int hitSlider(REAL x, REAL y)
 static int hitLangChip(REAL x, REAL y)
 {
     if (y < (REAL)kLangChipY - 3.0f || y > (REAL)(kLangChipY + kLangChipH + 3)) return -1;
-    for (int i = 0; i < 4; i++) {
-        REAL cx = (REAL)(kLangChipX + i * (kLangChipW + kLangChipGap));
-        if (x >= cx && x <= cx + kLangChipW) return i;
+    for (int slot = 0; slot < 4; slot++) {
+        REAL cx = (REAL)(kLangChipX + slot * (kLangChipW + kLangChipGap));
+        if (x >= cx && x <= cx + kLangChipW) return kLangChipOrder[slot];
     }
     return -1;
 }

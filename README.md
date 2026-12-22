@@ -31,7 +31,7 @@
 
 2. 双击里面的 **`settings.exe`**。这时桌面会打开「字幕设置」小窗；它不是游戏内菜单，也不需要先关闭游戏。**如果安装或更新时游戏已经在运行，请先完全退出并重新启动一次游戏**，让新版 `overlay.exe`、`vsub.dll` 和字幕表加载；之后改字号、位置、字幕语言等保存后约 0.2 秒生效，不用再重启。
 3. 在小窗里操作：
-   - 第一行「语音字幕」：点选哪些配音需要显示字幕（日配 / 中配 / 英配 / 韩配）。
+   - 第一行「语音字幕」：点选哪些配音需要显示字幕（中配 / 日配 / 英配 / 韩配）。
    - 第二行「字幕语言」：选择字幕文字显示成中文、日文、英文还是韩文；中文使用听译校订版，日、英、韩使用游戏官方文本。配音和字幕文字互不影响。
    - 第三行「Language」：选择设置小窗自己的界面语言。点选后立即切换。
    - 右侧五条滑杆：调字号、描边、背景暗化和字幕位置，左边实时预览。改完点右下角 **「保存并应用」** 才会写入设置并更新游戏字幕。
@@ -68,7 +68,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 
 2. Double-click **`settings.exe`**. The Subtitle Settings window opens on the desktop; the game can stay running. If you installed or updated while the game was already running, fully exit and restart the game once so it loads the new `vsub.dll`, `overlay.exe` and subtitle tables. After that, saving style, position or language changes updates the in-game overlay without restarting.
 3. Use the window:
-   - **Voices** (the top row of four switches) chooses which voice packs show subtitles: JPN, CHS, ENG, KOR. More than one may be enabled.
+   - **Voices** (the top row of four switches) chooses which voice packs show subtitles: CHS, JPN, ENG, KOR. More than one may be enabled.
    - **Text lang** (the second row) chooses the subtitle text language: ZH, JA, EN, KO. Chinese uses the reviewed transcription; Japanese, English and Korean use official game text. Voice switches and subtitle text language are independent.
    - **Language** (the third row) changes the settings window's own display language. The four buttons are always written as 中文 / 日本語 / English / 한국어, and selecting one redraws the window immediately.
    - The five sliders on the right adjust text size, outline, background dim, horizontal position and vertical position; the left pane previews the result. Click **Save & apply** at the bottom right to write the settings and apply them to the game. **Reset** restores the defaults; **Close** asks whether to close or minimize.
@@ -112,7 +112,7 @@ There is **no in-game hotkey or in-game button** for this mod. The interface is 
 
 小窗左侧以指定的游戏画面参考图作底，右上角标着「字幕预览」，字幕仍由与游戏内相同的渲染器绘制。预览框是 16:9，字号、水平位置和距底部比例都按游戏屏幕到预览框的同一比例换算，所以拖动位置滑杆时看到的位置就是实机里的位置。整个窗口的背景是未经虚化的角色插画，只做了尺寸适配与轻微提亮、调色；右侧奶白半透明面板和标题都压在它上面，背景的色彩、线条与人物轮廓始终清晰可见。
 
-标题栏右侧的控件分三行。第一行「语音字幕」有「日配 / 中配 / 英配 / 韩配」四个独立开关：金色实心表示开启该配音的语音字幕，浅色磨砂表示关闭，可以同时开启多种配音。第二行「字幕语言」有「中 / 日 / 英 / 韩」四个单选项：金色实心是当前选中的字幕显示语言，同一时间只有一个；它不改变上方哪些配音出字幕，只决定出字幕时显示哪种文字。默认选中「中」。第三行标签固定为英文「Language」，有「中文 / 日本語 / English / 한국어」四个按钮，每个按钮都用该语言自己的名称书写，不随界面语言改变；金色实心表示当前选中的界面语言。它只改变设置小窗的标题、说明、按钮、状态提示和确认框，四个位置各自独立，默认选中「中文」。点选界面语言后小窗立即重绘，当前未保存的样式、字幕语言与界面语言选择都会保留；点「保存并应用」把界面语言写入 `settings.ini` 的 `ui_lang=zh/ja/en/ko`，下次启动仍使用该语言。预览随字幕显示语言变化，不受界面语言影响：中文示例仍是「真话与谎言，善意与伪饰……如今，我不会再被其所困。」；日、英、韩示例取灰姑娘同一句问候的官方文本，与语音字幕里实际对应条目的官方文本同源。三行设置都是未保存修改，点「保存并应用」生效。下方五条滑杆分别是：
+标题栏右侧的控件分三行。第一行「语音字幕」有「中配 / 日配 / 英配 / 韩配」四个独立开关：金色实心表示开启该配音的语音字幕，浅色磨砂表示关闭，可以同时开启多种配音。第二行「字幕语言」有「中 / 日 / 英 / 韩」四个单选项：金色实心是当前选中的字幕显示语言，同一时间只有一个；它不改变上方哪些配音出字幕，只决定出字幕时显示哪种文字。默认选中「中」。第三行标签固定为英文「Language」，有「中文 / 日本語 / English / 한국어」四个按钮，每个按钮都用该语言自己的名称书写，不随界面语言改变；金色实心表示当前选中的界面语言。它只改变设置小窗的标题、说明、按钮、状态提示和确认框，四个位置各自独立，默认选中「中文」。点选界面语言后小窗立即重绘，当前未保存的样式、字幕语言与界面语言选择都会保留；点「保存并应用」把界面语言写入 `settings.ini` 的 `ui_lang=zh/ja/en/ko`，下次启动仍使用该语言。预览随字幕显示语言变化，不受界面语言影响：中文示例仍是「真话与谎言，善意与伪饰……如今，我不会再被其所困。」；日、英、韩示例取灰姑娘同一句问候的官方文本，与语音字幕里实际对应条目的官方文本同源。三行设置都是未保存修改，点「保存并应用」生效。下方五条滑杆分别是：
 
 | 项目 | 范围 | 默认 | 说明 |
 | --- | --- | --- | --- |
