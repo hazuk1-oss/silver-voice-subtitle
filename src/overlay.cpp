@@ -2402,25 +2402,24 @@ static void drawAtlasHeader(Graphics& g, const UiState& ui)
            65.0f, 21.0f, 420.0f, 20.0f);
     uiText(g, T(L"语音图鉴", L"音声図鑑", L"Voice Atlas", L"음성 도감"), 36.0f, FontStyleBold, rgba(42, 29, 23), 46.0f, 47.0f, 520.0f, 48.0f,
            StringAlignmentNear, uiSerifFamily());
-    int total = 0, unique = 0, official = 0, pro = 0;
+    int unique = 0, official = 0, pro = 0;
     for (size_t i = 0; i < g_atlas.size(); i++) {
-        total += g_atlas[i].recordings;
         unique += g_atlas[i].totalLines();
         if (g_atlas[i].protagonist) pro++; else official++;
     }
     wchar_t sub[256];
     if (ui.s.uiLang == "ja")
-        _snwprintf(sub, 255, L"同行者%d名と主人公ボイス%d組 ・ %d音声・%d独立台詞 ・ キャラクターを選んで分類表示",
-                   official, pro, total, unique);
+        _snwprintf(sub, 255, L"同行者%d名と主人公ボイス%d組 ・ %d独立台詞 ・ キャラクターを選んで分類表示",
+                   official, pro, unique);
     else if (ui.s.uiLang == "en")
-        _snwprintf(sub, 255, L"%d companions + %d protagonist voice sets  ·  %d clips · %d unique lines  ·  Select a character to view categories",
-                   official, pro, total, unique);
+        _snwprintf(sub, 255, L"%d companions + %d protagonist voice sets  ·  %d unique lines  ·  Select a character to view categories",
+                   official, pro, unique);
     else if (ui.s.uiLang == "ko")
-        _snwprintf(sub, 255, L"동행자 %d명 · 주인공 보이스 %d팀 · %d개 음성 · %d개 고유 대사 · 캐릭터를 선택해 분류 보기",
-                   official, pro, total, unique);
+        _snwprintf(sub, 255, L"동행자 %d명 · 주인공 보이스 %d팀 · %d개 고유 대사 · 캐릭터를 선택해 분류 보기",
+                   official, pro, unique);
     else
-        _snwprintf(sub, 255, L"收录 %d 位同行者与 %d 组主角声线  ·  %d 条语音 · %d 句独立台词  ·  点击角色查看分类",
-                   official, pro, total, unique);
+        _snwprintf(sub, 255, L"收录 %d 位同行者与 %d 组主角声线  ·  %d 句独立台词  ·  点击角色查看分类",
+                   official, pro, unique);
     uiText(g, sub, ui.s.uiLang == "zh" ? 14.0f : 12.4f, FontStyleRegular, rgba(42, 29, 23, 252), 49.0f, 97.0f, 900.0f, 22.0f);
 
     // Same window chrome as settings; the atlas simply offers its own way back.
@@ -2668,10 +2667,10 @@ static void drawAtlasDetail(Graphics& g, UiState& ui)
                                            : atlasRole(ch, atlasLang);
     if (roleLine.empty()) roleLine = AL(L"同行者", L"同行者", L"Companion", L"동행자");
     wchar_t stat[64];
-    if (atlasLang == 1) _snwprintf(stat, 63, L" ・ %d音声・%d台詞", ch.recordings, ch.totalLines(atlasLang));
-    else if (atlasLang == 2) _snwprintf(stat, 63, L"  ·  %d clips · %d lines", ch.recordings, ch.totalLines(atlasLang));
-    else if (atlasLang == 3) _snwprintf(stat, 63, L" · %d개 음성 · %d개 대사", ch.recordings, ch.totalLines(atlasLang));
-    else _snwprintf(stat, 63, L"  ·  %d 条语音 · %d 句台词", ch.recordings, ch.totalLines(atlasLang));
+    if (atlasLang == 1) _snwprintf(stat, 63, L" ・ %d件の記録・%d台詞", ch.recordings, ch.totalLines(atlasLang));
+    else if (atlasLang == 2) _snwprintf(stat, 63, L"  ·  %d records · %d lines", ch.recordings, ch.totalLines(atlasLang));
+    else if (atlasLang == 3) _snwprintf(stat, 63, L" · %d개 기록 · %d개 대사", ch.recordings, ch.totalLines(atlasLang));
+    else _snwprintf(stat, 63, L"  ·  %d 条语音记录 · %d 句台词", ch.recordings, ch.totalLines(atlasLang));
     roleLine += stat;
     uiText(g, roleLine, atlasLang == 0 ? 12.8f : 10.8f, FontStyleRegular, rgba(103, 67, 38, 236), 70.0f, 220.0f, 230.0f, 20.0f);
     Pen divider(rgba(94, 66, 48, 46), 1.0f);
