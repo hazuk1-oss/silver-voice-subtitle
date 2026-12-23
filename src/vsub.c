@@ -110,7 +110,7 @@ static int g_entry_n;
  * back to Chinese when a row is blank. */
 static wchar_t g_line_text[4][VSUB_LINES_MAX][VSUB_TEXT_MAX];
 static int g_text_rows[4];
-static int g_official_rows;
+static int g_foreign_rows;
 static VsubShared* g_shared;
 static HANDLE g_mapping;
 static FnEventFromPlaying g_event_from_playing;
@@ -279,8 +279,8 @@ static void write_status(const char* note)
     DWORD wrote = 0;
     dir_file(path, L"vsub_status.txt");
     n = snprintf(buf, sizeof(buf),
-"SilverVoice subtitle core v16 (editable four-language text files + independent display language)\r\n"
-        "entries=%d official_rows=%d voice_lang_mask=%ld display_lang=%ld (ja=1 zh=2 en=4 ko=8)\r\n"
+"SilverVoice subtitle core v17 (editable four-language text files + independent display language)\r\n"
+        "entries=%d foreign_rows=%d voice_lang_mask=%ld display_lang=%ld (ja=1 zh=2 en=4 ko=8)\r\n"
         "text_rows=zh:%d,ja:%d,en:%d,ko:%d\r\n"
         "captures=%ld media_captures=%ld fallback_captures=%ld unresolved=%ld\r\n"
         "candidates=%ld mismatches=%ld pending=%ld poll_ticks=%ld\r\n"
@@ -291,7 +291,7 @@ static void write_status(const char* note)
         "hook_create=%d,%d,%d,%d hook_enabled=%d,%d,%d,%d\r\n"
         "overlay_pid=%lu overlay_err=%lu\r\n"
         "note=%s\r\n",
-        g_entry_n, g_official_rows, (long)g_lang_mask, (long)g_display_lang,
+        g_entry_n, g_foreign_rows, (long)g_lang_mask, (long)g_display_lang,
         g_text_rows[1], g_text_rows[0], g_text_rows[2], g_text_rows[3],
         (long)g_captures, (long)g_media_captures, (long)g_fallback_captures, (long)g_unresolved,
         (long)g_candidates, (long)g_mismatches, (long)g_pending_count, (long)g_poll_ticks,
@@ -494,7 +494,7 @@ static void load_one_text_file(int idx, const wchar_t* relative)
             }
             dst[wn] = 0;
             g_text_rows[idx]++;
-            if (idx != 1 && wn > 0) g_official_rows++;
+            if (idx != 1 && wn > 0) g_foreign_rows++;
         }
         if (!nl) break;
         p = nl + 1;
@@ -504,7 +504,7 @@ static void load_one_text_file(int idx, const wchar_t* relative)
 
 static void load_texts(void)
 {
-    g_official_rows = 0;
+    g_foreign_rows = 0;
     load_one_text_file(0, L"texts\\ja.tsv");
     load_one_text_file(1, L"texts\\zh.tsv");
     load_one_text_file(2, L"texts\\en.tsv");

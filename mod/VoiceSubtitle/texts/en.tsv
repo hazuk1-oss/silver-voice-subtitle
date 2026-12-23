@@ -1,4 +1,8 @@
-# SilverVoice editable subtitle text - English (official game localization)
+# SilverVoice editable subtitle text - English
+# Official game localization where available; otherwise an UNOFFICIAL
+# auxiliary translation by the SilverVoice fan team (row ids listed below).
+# Auxiliary (unofficial, not game official text) row ids:
+# 0024,0027,0029,0036,0072,0077,0085,0087,0095,0106,0107,0112,0113,0118,0119,0123,0163,0172,0174,0176,0190,0195,0196,0197,0199,0204,0205,0231,0238,0270,0294,0295,0296,0300,0301,0305,0326,0327,0350,0351,0363,0364,0365,0366,0378,0379,0381,0383,0387,0396,0423,0440,0441,0449,0452,0457,0466,0467,0468,0482,0483,0484,0500,0501,0511,0512,0514,0515,0547,0548,0557,0560,0561,0570,0571,0581,0585,0608,0610,0611,0636,0637,0649,0650,0651,0669,0672,0677,0679,0697,0698,0701,0702,0713,0715,0716,0717,0728,0733,0738,0745,0746,0756,0757,0760,0766,0767,0782,0783,0801,0803,0804,0811,0819,0828,0829,0838,0843,0848,0849,0870,0871,0873,0876,0895,0896,0910,0911,0912,0913,0918,0924,0928,0929,0938,0939,0942
 # Edit only the text after the first TAB. Keep the 4-digit line id unchanged.
 # Save as UTF-8. A blank row falls back to the Chinese project transcription.
 # line_id<TAB>subtitle text
@@ -25,19 +29,19 @@
 0021	Let this arrow b—be your p—punishment!
 0022	Leave this to Alf, professional maid extraordinaire!
 0023	The most important job of a maid is to protect her Master!
-0024	
+0024	Leave it to me!
 0025	Oh no, I'm outta here!
 0026	You'll have to go through me!
-0027	
+0027	Make it quick.
 0028	Applying restraints on any uncooperative patients.
-0029	
+0029	Plan B!
 0030	Well, well. This has been quite the thrill! My knuckles aren't half sore, though.
 0031	I finally shook off our maid. Time to sneak off... No, no sneaking! I shall stroll into Silvernia and explore with pride!
 0032	We need to hurry!
 0033	Every time I'm caught in the rain, I can't help but remember the warmth of your embrace... Have I grown soft?
 0034	I'm sorry, Master...
 0035	Want some more, do ya?
-0036	
+0036	Wipe them out completely!
 0037	Hey! Say cheese!
 0038	What terrible weather! I gotta pack my notes and maps well. The last thing they need is a bath.
 0039	"Darkened Skies Attributed to Factory Emissions"... Bit of a tired story, that. I wonder if there's solid evidence...
@@ -73,12 +77,12 @@
 0069	Burn it all down!
 0070	Here comes the fire!
 0071	How am I still working this late? My bed must really miss me...
-0072	
+0072	Watch where you're going.
 0073	Ready, everyone?
 0074	Cariño, we gave them a flawless performance.
 0075	Over t—to you!
 0076	"Providing combat support!"
-0077	
+0077	Suppress them!
 0078	What brings you here, Master? You're... You're not looking for a new maid, are you!? Is Alf being replaced?
 0079	Now, now, wait! We can talk this over...!
 0080	I see... so this is how it feels to fly.
@@ -86,9 +90,9 @@
 0082	I've heard that the local criminals are suspected of stealing technical assets from UMI... Perhaps a reckoning is in order. Maybe now is the time.
 0083	(Effort)
 0084	You'll have to try harder than that, I'm a professional!
-0085	
+0085	Looking out over the city helps me spot details in some corner I might have missed.
 0086	Brushing shoulders with Death is nothing new to me.
-0087	
+0087	Looking out over the city helps me spot details in some corner I might have missed.
 0088	Let's make some mischief!
 0089	Hehehe! You lot are so pathetically weak!
 0090	Not under my watch!
@@ -96,7 +100,7 @@
 0092	Try this free sample of a MISS maid's special service!
 0093	Charge!
 0094	Reveal yourself.
-0095	
+0095	Another piece of evidence, secured!
 0096	The battle for public opinion!
 0097	Hah! Got you!
 0098	Rent isn't cheap for this place. You probably have to work yourself into the ground to afford this. Haha! Wait... what? Rent-free?
@@ -107,24 +111,24 @@
 0103	Catch me if you can!
 0104	It seems you've a fair few omissions in your "résumé".
 0105	All is yours!
-0106	
-0107	
+0106	It's over!
+0107	I should have warned you.
 0108	Annoying people are like work: they should be swept into a corner and avoided at all costs!
 0109	Number One likes hot, Three likes sweet, Six likes stinky cheese... Brilliant! Just enough change. Time to bring the crew some milk!
 0110	Such lovely weather... It's a pity that I can't just find a café and spend a lazy afternoon there...
 0111	Clearly, there's been a violation here.
-0112	
-0113	
+0112	Another night investigation... I might as well wake someone up to work overtime with me.
+0113	It's deep into the night. With luck, I might see silver-liquid creatures emit their glow.
 0114	Hah! Got you!
 0115	Alf doesn't care how late it is. Alf's always happy to keep you company!
 0116	Why must we wash our clothes after getting caught in the rain? Mother Nature already did the job for us.
 0117	Target confirmed. Commencing recording.
-0118	
-0119	
+0118	It's over!
+0119	Hmph, I warned you!
 0120	Alf doesn't care how late it is. Alf's always happy to keep you company!
 0121	There are some p—places Sparrow Mail... still c—can't reach. I must t—try harder.
 0122	We can still win this.
-0123	
+0123	Plan B!
 0124	The mask's slipping, isn't it?
 0125	Faster.
 0126	Something rots in the dark...
@@ -164,7 +168,7 @@
 0160	Hahahaha...
 0161	"This weather is dreadful. Susan is worried you'll catch a cold. Please leave any outdoor tasks to her!"
 0162	This is your final warning.
-0163	
+0163	Stop!
 0164	Leave it to me!
 0165	Now, to clean up this mess.
 0166	A pity. You've chosen to stand against UMI.
@@ -173,11 +177,11 @@
 0169	Watch and learn!
 0170	I knew the game before you knew how to walk!
 0171	You reap what you sow...
-0172	
+0172	You're next!
 0173	Why won't they bake bread in the shapes of Toast and Doughnut? Are the copyright fees too high?
-0174	
+0174	Plan B!
 0175	Alright, villain! Down you go!
-0176	
+0176	I saw that coming!
 0177	I think we can end things here.
 0178	Let's get straight to the point.
 0179	I have several out-of-print books on unknown organism research. Perhaps I'll place them on the bookshelf next time I visit the office.
@@ -191,22 +195,22 @@
 0187	Could that be... an unknown life form?
 0188	Not under my watch!
 0189	Step back!
-0190	
+0190	Rain washes away evidence. I need to move quickly.
 0191	How many sets of new experimental instruments should I procure?
 0192	Project grant secured.
 0193	How did Alf do, on a scale of one to ten?
 0194	Oh dear! I accidentally burned the evidence! I'm... I'm so sorry!
-0195	
-0196	
-0197	
+0195	Bare your fangs no more and surrender!
+0196	Time to confess your crimes!
+0197	Time to get to work.
 0198	"Exclusive interview! Find out what the number one detective in the city is doing behind your back!" Good headline, don't you think?
-0199	
+0199	Find the weak spot and finish it in one blow!
 0200	Whoa, no job's worth dying for!
 0201	This won't fool me!
 0202	This shall be... a death most sweet and splendid!
 0203	Cariño, dance with me!
-0204	
-0205	
+0204	Gotcha!
+0205	Plan B!
 0206	It's pouring. The gangs usually hole up in their hideouts during weather like this. I say it's time we bag them all.
 0207	A stormy night... the sort of weather that breeds crime. We must act. Inaction is complicity.
 0208	Back in the military academy, I took drills for tracking down targets in the dark. That's why I'm just as efficient at night.
@@ -232,14 +236,14 @@
 0228	You never learn, brat!
 0229	Faster!
 0230	Got a case that needs a knight? I might not be great at it... But I can summon someone brilliant for you!
-0231	
+0231	I'll be your opponent.
 0232	Master Detective, I've been waiting ages for you! Fancy a walk around town with me? We can patrol and catch some bad guys!
 0233	This is the perfect window for observing wild Silverillion activity.
 0234	Several constables have been skiving on patrol lately. High time we restored some discipline to the force.
 0235	Silvernia's pretty on the surface, but behind the shiny facade is a web of corruption and peril... Now that's what I call a veritable goldmine for news.
 0236	We've had a few cases come in lately. I'd like to hear your take on them, Detective.
 0237	Emergency rescue!
-0238	
+0238	Catch them off guard.
 0239	A quick word, if you please.
 0240	I have another business meeting in two hours, Detective. You'll want to wrap this up quickly.
 0241	Faster!
@@ -271,7 +275,7 @@
 0267	A drop of rain, and all notions of punctuality are cast to the wind... Perhaps a little funding to repair High Peers' drainage systems is in order.
 0268	Armour, activate! Prepare for battle!
 0269	The Argent Knight is here. Surrender at once!
-0270	
+0270	Snap out of it.
 0271	A keen eye is essential for journalism.
 0272	What do they mean, "It's a student's duty to focus on their studies"? Drivel! I've got better things to do with my time, like figure out where the best opportunities for mischief are!
 0273	Go forth, my little specimens.
@@ -295,18 +299,18 @@
 0291	I should check up on the new recruits. They'd better be on patrol, and not sleeping on the job...
 0292	With this rain, the plants in the nursery will have enough water to grow, without me having to water them!
 0293	Alf turned off the taps, and the lights. All doors and windows closed too... Wait! Alf might've forgotten about the stove!
-0294	
-0295	
-0296	
+0294	Never to return!
+0295	Turn everything upside down!
+0296	Gotcha!
 0297	Pobrecito... (Poor little thing...)
 0298	Oh, dear me. You mean you have to work, even in the rain? Here's a sweet for your hard work! Open up! Say ah!
 0299	It's so dark at night, what if we see a rat? Can I bring a cat along? NO! I, uh, I wasn't scared!
-0300	
-0301	
+0300	You have nowhere to run!
+0301	Another piece of evidence, secured!
 0302	Just isn't your day, is it?
 0303	Got you on record!
 0304	No matter how many times I eat it, Silvernian food never ceases to amaze me... and not in a good way.
-0305	
+0305	Catch them off guard.
 0306	Do not hinder my research.
 0307	The past is like a tide, receding only to surge again. Every thought is a rise and fall... Retrieve them, examine them.
 0308	Hmph, stupid, hot sun! My nails are going to lose their colour at this rate. You should at least have a parasol on hand!
@@ -327,8 +331,8 @@
 0323	Time to wither—
 0324	Pobrecito... (Poor little thing...)
 0325	Time to wither—
-0326	
-0327	
+0326	Society is a chaotic system. The scattered pieces seem disconnected—is it logic that ties them together, or delusion and conspiracy?
+0327	A single person's power has its limits.
 0328	So this is where you come to sift through your clues?
 0329	Enough of these silly games.
 0330	Rain... Heheh. The rain in Silvernia has never been one for making appointments.
@@ -351,8 +355,8 @@
 0347	Rain of petals!
 0348	As you wish. Giddy up!
 0349	I see into your soul.
-0350	
-0351	
+0350	Very good!
+0351	Who hid her here?
 0352	Hmph. I'm almost impressed...
 0353	MISS maid, at your service!
 0354	Wow... these tasks are really piling up! Guess I should actually do some work!
@@ -364,10 +368,10 @@
 0360	Yaaawn... Need to stay awake for the night shift. Coffee? Blegh. I don't drink that bitter stuff.
 0361	Now, it's my shift!
 0362	At your service, patron!
-0363	
-0364	
-0365	
-0366	
+0363	Suppress them!
+0364	Back off!
+0365	Leave no blind spots!
+0366	Next!
 0367	(Yawns) Ahh... I'm not tired! You yawned first, and it made ME yawn!
 0368	Hurry!
 0369	Over t—to you!
@@ -379,16 +383,16 @@
 0375	That was close...
 0376	Alright, let's get this shift started!
 0377	It's an honour to fight along your side again, patron.
-0378	
-0379	
+0378	Got you! Now fall!
+0379	The safety of the skies is also a knight's duty to protect!
 0380	With this rain, the plants in the nursery will have enough water to grow, without me having to water them!
-0381	
+0381	Hmph!
 0382	I'll keep them off your back.
-0383	
+0383	Begin verification.
 0384	Alf loves being up high! But Master says only cats, smoke, and risk-taking fools like heights. So, that means Alf must be part cat!
 0385	I am... not strong enough...
 0386	I'm here, Detective! My cousin? Well, she's really busy... Forget about her. Let's go out and have fun!
-0387	
+0387	Make it quick.
 0388	Time to get our magnifying glasses out! C'mon, Doughnut!
 0389	The equestrian arts are indeed a part of knightly training, but I'm not very good with horses. They don't really like me.
 0390	The streets are nice and safe today.
@@ -397,7 +401,7 @@
 0393	Riding a horse is quite different than a carriage ride... What a novelty.
 0394	Catch me if you can!
 0395	We've got our suspect!
-0396	
+0396	Bare your fangs no more and surrender!
 0397	Leave this to Alf, professional maid extraordinaire!
 0398	Slow down a bit! You'll wear the horsey out!
 0399	Riding's way faster than walking on my two feet... HEY, they're not that short!
@@ -424,7 +428,7 @@
 0420	Come forth, Royal Lance—Glorious Aglaea!
 0421	Go Aglaea! Bow before my might!
 0422	You haven't seen the last of me.
-0423	
+0423	Hardly any traces left—I'd call it an eighty-point perfect crime. Just kidding.
 0424	The clinic is closed today. Constantly explaining diagnoses and treatments to patients is taking a serious toll on my circulatory and nervous systems.
 0425	The Superintendent's not about, is he...? Someone keep an eye out. I'm sneaking off for a smoke.
 0426	Wait a moment... I feel a little... *gulp* It's fine.
@@ -441,8 +445,8 @@
 0437	Compared to their compatriots who cling to law and order, these people give rise to far more possibilities and unknowns.
 0438	It seems that more than just sin lurks in the shadows.
 0439	If this were my chest, I'd have installed poison blades.
-0440	
-0441	
+0440	It's up to you, little horse—run, quickly!
+0441	The most advanced bionic doll—it saves me a lot of time.
 0442	A miscalculation...
 0443	I'll handle it.
 0444	My experience will help me...
@@ -450,15 +454,15 @@
 0446	I've seen my fair share of disagreeable patients.
 0447	Patrols, guard duties, and werewolf defence drills. My duties at the Constabulary are all complete. What additional training remains?
 0448	A pity. You've chosen to stand against UMI.
-0449	
+0449	Hardly any traces left—I'd call it an eighty-point perfect crime. Hmph, just kidding.
 0450	Many people come to the office at their lowest, seeking help... You see the suffering hidden beneath each case here.
 0451	More power to the hooves.
-0452	
+0452	At the heart of street rumors and drunken confessions, a quick drink may bring unexpected gains.
 0453	The most important job of a maid is to protect her Master!
 0454	Oh no, I'm outta here!
 0455	Hehehe, fools, you have no idea what you're about to face, do you?
 0456	Only one fate awaits those who try to stop me.
-0457	
+0457	Time to clear the area!
 0458	Oh? Target spotted! Bunny ears—up!
 0459	Pegasus. Such a wondrous "creature."
 0460	Say, may I dismantle this Pegasus and study its inner workings?
@@ -467,9 +471,9 @@
 0463	Oi— I've got a temper too!
 0464	A precise landing!
 0465	Force authorised!
-0466	
-0467	
-0468	
+0466	Wipe them out completely!
+0467	Catch them all in one sweep!
+0468	You can't escape!
 0469	Take it: it is a gift... and a guide.
 0470	A revelation of fate.
 0471	I'm not fond of rain... but hey, gotta think positive! At least Lady Cynthia's cats won't be running about everywhere now...
@@ -483,9 +487,9 @@
 0479	The veil of night... a cradle for intrigue and murder.
 0480	I'm taking over.
 0481	There will always be a place for you in my office. Won't you reconsider?
-0482	
-0483	
-0484	
+0482	Another night investigation... I might as well wake someone up to work overtime with me.
+0483	It's deep into the night. With luck, I might see silver-liquid creatures emit their glow.
+0484	Got you! Now fall!
 0485	My vassals, you've honoured the name of House Luna!
 0486	Hmhmhmph. This is what you get for belittling us.
 0487	You... You can do it, Alf! You really can!
@@ -501,8 +505,8 @@
 0497	May the withered branches protect you!
 0498	Whose secret stash is this?
 0499	Oh-ho, is that my end-of-month bonus?
-0500	
-0501	
+0500	Find the weak spot and finish it in one blow!
+0501	Make it quick.
 0502	Alf always hits her shots! The MISS Agency taught her well!
 0503	You'll never miss if you get close enough!
 0504	All eyes on me!
@@ -512,11 +516,11 @@
 0508	This is not an unfamiliar feeling.
 0509	Completing my mission... is my mission.
 0510	"Susan, reporting for combat!"
-0511	
-0512	
+0511	Society is a chaotic system. The seemingly unrelated pieces—is it logic that ties them together, or delusion and conspiracy?
+0512	2, 3, 5, 7, 11, 13.
 0513	Time to play the detective!
-0514	
-0515	
+0514	Accelerate!
+0515	I saw that coming!
 0516	Heeheehee! Useless idiot! Try this on for size!
 0517	Let's see, what shape should I cut you into? How about something fun!
 0518	P—Perfect p—prediction.
@@ -548,8 +552,8 @@
 0544	No one bullies my Detective!
 0545	Fuelled up and fired up!
 0546	Hngh... You meanie...
-0547	
-0548	
+0547	The dead tell no tales, as they say.
+0548	You're next!
 0549	My work at the clinic is quite manageable, really, until you inevitably come barging in. Always causing trouble for me and my patients...
 0550	Prepare for surgery
 0551	Never cross us again, turnip head!
@@ -558,11 +562,11 @@
 0554	No one wants this? It's mine, then.
 0555	Wait! I saw it, so I get a share, right?
 0556	I'm going on a business trip with my Master! Wait. Isn't this supposed to be a "business trip"?
-0557	
+0557	Accelerate!
 0558	I won't be kept in the dark.
 0559	A pity, you should've hidden farther out of sight.
-0560	
-0561	
+0560	I don't know who hid this here.
+0561	Very good!
 0562	Detective, I hereby appoint thee as my designated chauffeur. Now drive and let me tour my domains!
 0563	Are we there yet?
 0564	Whoah. That was close... I thought I was going to fly off...
@@ -571,8 +575,8 @@
 0567	Ever since becoming "Cinderella", I've felt a burning sensation within me. I have to focus quite a bit to keep that feeling contained.
 0568	"This weather is dreadful. Susan is worried you'll catch a cold. Please leave any outdoor tasks to her!"
 0569	A new d—day by the D—Detective's side. It's hard to d—describe this... feeling. Is this excitement?
-0570	
-0571	
+0570	Hmph!
+0571	Eek!
 0572	Unsleeping. Undying. Such is the nature of Rustium. Those children of the end... They call for the mercy of a true and final death.
 0573	At your service, as always, patron. Whether we're charging into battle, or clinking a glass together.
 0574	I've just the cocktail for clearing the scene, and another for destroying evidence... May I take your order?
@@ -582,11 +586,11 @@
 0578	(stretches) Mm—nice weather today. Time to make my rounds.
 0579	Trouble's on the way!
 0580	Let's play!
-0581	
+0581	Be careful!
 0582	Your provocation is duly noted.
 0583	Huh? How is it my shift again!?
 0584	Whoa, halt!
-0585	
+0585	The office sat vacant for some time, yet no one else rented it. Clearly this isn't prime real estate.
 0586	Faster!
 0587	*coughs* Oh dear, this one's tough...
 0588	A cemetery with no ghosts? What a bore.
@@ -609,10 +613,10 @@
 0605	Don't get knocked off your feet.
 0606	Time to conclude this study!
 0607	Nooo... I can't lose...
-0608	
+0608	All right, let's make today's plan.
 0609	When I was a kid, I'd spend my nights drawing blueprints.
-0610	
-0611	
+0610	It's an old friend's clinic. Show up empty-handed and I'll be chased off—better bring a gift.
+0611	The office sat vacant for some time, yet no one else rented it. Seems this isn't prime real estate after all.
 0612	WHOA! How exhilarating, looking down on everyone else!
 0613	Whoa, we're so high up! Higher than the highest Voltacell I've ever seen!
 0614	We meet again, cariño. Join me today for a deathly revel, upon the rotten stage they call Silvernia!
@@ -637,8 +641,8 @@
 0633	The long night is over. Sleep now in peace.
 0634	The Knights possess superior equipment and more comprehensive training protocols than the Constabulary... We have much catching up to do.
 0635	Leave the analytics to me.
-0636	
-0637	
+0636	Never to return!
+0637	I saw that coming!
 0638	Why must we wash our clothes after getting caught in the rain? Mother Nature already did the job for us.
 0639	You have come. I will gaze upon your soul and remember your existence, as always.
 0640	Another obstacle out of the way, but this is just the tip of the iceberg... Let's keep working at it, Detective.
@@ -650,9 +654,9 @@
 0646	Fear not, you won't feel a thing.
 0647	Please stay still. Yes, like so.
 0648	Nothing escapes Cordelia's eagle eyes!
-0649	
-0650	
-0651	
+0649	Rain washes away evidence. I need to move quickly.
+0650	Another night investigation... I might as well wake someone up to work overtime with me.
+0651	It's deep into the night. With luck, I might see silver-liquid creatures emit their glow.
 0652	All will crumble in time.
 0653	Lead. Press on.
 0654	Hehe. Absolutely disgraceful!
@@ -670,17 +674,17 @@
 0666	Come on, pony. Help Master run some errands!
 0667	Master's pony is a Silver... craft? What is that?
 0668	Urgh... just you wait!
-0669	
+0669	Be careful!
 0670	Out of my way!
 0671	Enemies.
-0672	
+0672	How does it feel to be trampled underfoot by ants?
 0673	Is it really that hard to be bad!? How are you so useless!?
 0674	Step back!
 0675	Fly, little bird from House Ventus... Fly as high as you can before they clip your wings...
 0676	Blast! I almost spilled my drink!
-0677	
+0677	Find the weak spot and finish it in one blow!
 0678	Wait!
-0679	
+0679	At the heart of street rumors and drunken confessions, a quick drink may bring unexpected gains.
 0680	No way out? Urgh, you're going to regret making me work!
 0681	Try this free sample of a MISS maid's special service!
 0682	Electrical inspection! Show me your power lines... Hm, looks like everything's in order. All clear!
@@ -698,12 +702,12 @@
 0694	Gotta be patient fixing charging stations. Same for fixing people! That's Kaboom's big rule — pretty smart, huh?
 0695	You owe me a cocktail shaker!
 0696	What's the team doing right now...? Oh, we got a new kid on board. Better check if they need some help!
-0697	
-0698	
+0697	Hey!
+0698	Next!
 0699	Emergency rescue!
 0700	A most interesting topic.
-0701	
-0702	
+0701	Catch them off guard.
+0702	Leave it to me!
 0703	This shall be... a death most sweet and splendid!
 0704	"Darkened Skies Attributed to Factory Emissions"... Bit of a tired story, that. I wonder if there's solid evidence...
 0705	I'm sorry...
@@ -714,11 +718,11 @@
 0710	A conventional field test.
 0711	That interview was my first time here. You hear all sorts in this place—secrets, intel, gossip.
 0712	Have a taste of this!
-0713	
+0713	Stop!
 0714	Back down, all of you.
-0715	
-0716	
-0717	
+0715	Turn everything upside down!
+0716	Good partner, run fast!
+0717	The most advanced bionic doll—it saves me a lot of time.
 0718	Death is life's destination.
 0719	Who's causing trouble in my domain?
 0720	Detective, help me...
@@ -729,25 +733,25 @@
 0725	Coming! Right! UP!
 0726	No one bullies my Detective!
 0727	They say the Gravity Bridge works on a similar principle to our armour... But I still don't get it. Similar how!?
-0728	
+0728	See you at the office!
 0729	This seems like a wonderful time for a cup of coffee... Hmm, I may as well draft the documents for next week's conference.
 0730	Hey, horsey horse, why the long face? I'm joking! How about you and me sneak off for a break when the Detective's not looking?
 0731	Uhm... did the institute mention how commute time counts toward my hours worked?
 0732	It's an honour to fight along your side again, patron.
-0733	
+0733	I saw that coming!
 0734	Argh! ...Where are we?
 0735	Completing my mission... is my mission.
 0736	Now, now, wait! We can talk this over...!
 0737	We need to hurry!
-0738	
+0738	It's an old friend's clinic. Show up empty-handed and I'll be chased off—better bring a gift.
 0739	Wondering why they call it the "Memoir Bar"? Perhaps from the memories that float to our minds after a cocktail or three. What'll you be having?
 0740	Oh, great. I think I just opened up an old wound...
 0741	A moment of freedom...
 0742	Risk averted!
 0743	"Don't put off till tomorrow what can be done today". I think that means you should never wait to rest.
 0744	Oh, dear me. You mean you have to work, even in the rain? Here's a sweet for your hard work! Open up! Say ah!
-0745	
-0746	
+0745	The decisive moment!
+0746	Excuse me, coming through!
 0747	A trifling obstacle.
 0748	It's time to collect some combat data!
 0749	More volunteers to test my designs!
@@ -757,18 +761,18 @@
 0753	I find horses more honest than people. At the very least, they don't hide their desire to throw me to my death.
 0754	Go and take a break.
 0755	Wanna be famous?
-0756	
-0757	
+0756	Hardly any traces left—I'd call it an eighty-point perfect crime. Just kidding.
+0757	The dead tell no tales, as they say.
 0758	Risk averted!
 0759	Whee, this is so fast! Alf will be there in no time.
-0760	
+0760	Begin verification.
 0761	Hi! I'll keep the interview short!
 0762	Is that it?
 0763	Can you hear that? Your final heartbeat...
 0764	The more you struggle, the faster the poison spreads.
 0765	Tell me what you're thinking, Master? Maybe Alf can help you. Alf would really like that.
-0766	
-0767	
+0766	Make it quick.
+0767	Find the weak spot and finish it in one blow!
 0768	Armour, activate! Prepare for battle!
 0769	Let's go!
 0770	Too slow.
@@ -783,8 +787,8 @@
 0779	Another obstacle out of the way, but this is just the tip of the iceberg... Let's keep working at it, Detective.
 0780	Still bitter about the last fight? I'm always ready for another.
 0781	HALT—!
-0782	
-0783	
+0782	Another piece of evidence, secured!
+0783	You have nowhere to run!
 0784	Well met, Detective. Congratulations on another sunrise seen... Please, don't misunderstand me, this is merely how we greet our friends in the land of my birth.
 0785	Oh, great. I think I just opened up an old wound...
 0786	In the name of the Queen!
@@ -802,17 +806,17 @@
 0798	Ha! I recognise this scent... Buried in all that depravity... is oblivious despair! Oh, how I wish to dance for them.
 0799	Cariño, we gave them a flawless performance.
 0800	Stripped of thorns, beauty is a sin in itself.
-0801	
+0801	Snap out of it.
 0802	Catch your breath.
-0803	
-0804	
+0803	Next!
+0804	Be careful!
 0805	Let this arrow b—be your p—punishment!
 0806	I won't let this opportunity... p—pass me b—y!
 0807	This sunshine is perfect for basking... Don't look at me like that, you'd do it too if your blood were as cold as mine.
 0808	I stand beside you.
 0809	Exactly as foreseen.
 0810	The Argent Knight is here. Surrender at once!
-0811	
+0811	Catch them all in one sweep!
 0812	Still making a racket?
 0813	Knock it off!
 0814	Make haste! I have six meetings to attend today!
@@ -820,7 +824,7 @@
 0816	What horrid weather! No wonder I've been getting so many requests for days off...
 0817	Afraid of the dark? I shall light the way for you.
 0818	I didn't like the dark. But then I realized—fireworks and city lights only shine at night. So maybe… the night sky isn't all bad.
-0819	
+0819	Another night investigation... I might as well wake someone up to work overtime with me.
 0820	This view sure surpasses the one you get from an airship.
 0821	(Stretches and yawns) This gentle breeze feels great...
 0822	I've seen my fair share of disagreeable patients.
@@ -829,8 +833,8 @@
 0825	Knocking off already? Well, I suppose, I must admit I envy you in that regard.
 0826	"Gravitas Reactor to full power!"
 0827	All eyes on me!
-0828	
-0829	
+0828	You'll pay for this!
+0829	Time's up! Burn to ashes, all of you!
 0830	Hell is where you belong!
 0831	Your death... is insignificant!
 0832	Oh dear! I accidentally burned the evidence! I'm... I'm so sorry!
@@ -839,18 +843,18 @@
 0835	Ah, nightfall. The time when I talk with the dead, hah. I wonder what their bodies will divulge tonight... Heh heh.
 0836	Stripped of thorns, beauty is a sin in itself.
 0837	The factory is at the end of the bridge... and the beginning of the nightmares.
-0838	
+0838	Never to return!
 0839	The veil of night... a cradle for intrigue and murder.
 0840	It's raining... The downpour brings danger as well as opportunities.
 0841	Your orders?
 0842	Good. Now comply with my treatment.
-0843	
+0843	Another piece of evidence, secured!
 0844	I am... not strong enough...
 0845	You'll have to go through me!
 0846	Go Aglaea! Bow before my might!
 0847	Take a quick sip and liven your spirits a bit!
-0848	
-0849	
+0848	Turn everything upside down!
+0849	Never to return!
 0850	My turn!
 0851	I've come up with a new invention. Do you have time to help me test it?
 0852	The concept I came up with remains incomplete... There's a variable I need to change.
@@ -871,13 +875,13 @@
 0867	The past is like a tide, receding only to surge again. Every thought is a rise and fall... Retrieve them, examine them.
 0868	I rarely g—get to ride horses. It's so... novel.
 0869	Where d—do you want to g—go? I know... every street like the b—back of my hand.
-0870	
-0871	
+0870	I'll be your opponent.
+0871	Catch them off guard.
 0872	Burn it all down!
-0873	
+0873	Time to make today's plan.
 0874	Take a look at my secret weapon!
 0875	I'm an Argent Knight—I never lose!
-0876	
+0876	The dead tell no tales, as they say.
 0877	Hard work is a lie. Getting rich is all about luck!
 0878	Detectiveee... is there a commission for finding treasure?
 0879	That was close...
@@ -896,8 +900,8 @@
 0892	A conventional field test.
 0893	This isn't over until a study report has been submitted.
 0894	Got you, you nasty thing!
-0895	
-0896	
+0895	You brought this on yourselves!
+0896	How does it feel to be trampled underfoot by ants?
 0897	I have the conclusion.
 0898	Combat assessment complete. The offices of science and security operations shall handle the post-operation cleanup.
 0899	Hmph, stupid, hot sun! My nails are going to lose their colour at this rate. You should at least have a parasol on hand!
@@ -911,26 +915,26 @@
 0907	It's so dark at night, what if we see a rat? Can I bring a cat along? NO! I, uh, I wasn't scared!
 0908	Hoho! Unhurt and squeaky clean!
 0909	It is a gift to be able to recognise your plight. Yet also a cruel loneliness.
-0910	
-0911	
-0912	
-0913	
+0910	Time to clear the area!
+0911	Back off!
+0912	Next!
+0913	Leave no blind spots!
 0914	Initiating research.
 0915	In my sights...
 0916	Aiming...
 0917	You c—can't escape now.
-0918	
+0918	Turn everything upside down!
 0919	Ugh, missed—heh heh, I'm just joking with you!
 0920	Sorry, duty calls!
 0921	I'll handle it.
 0922	I have little use for this. It's yours.
 0923	Remember to disinfect them.
-0924	
+0924	Be careful!
 0925	Watch it—
 0926	Creatures of flight... A research topic that I have overlooked.
 0927	Still bitter about the last fight? I'm always ready for another.
-0928	
-0929	
+0928	The dead tell no tales, as they say.
+0929	Hardly any traces left—I'd call it an eighty-point perfect crime. Hmph, just kidding.
 0930	Wow, that's some good stuff!
 0931	We need this? All right, I'll hold on to it.
 0932	Hmph... don't look so pleased with yourself, it's just a Silverium Pegasus! I'll get my own one day...
@@ -939,11 +943,11 @@
 0935	My vassals, time to prove your loyalty!
 0936	Research obstructed...
 0937	My vassals, you've honoured the name of House Luna!
-0938	
-0939	
+0938	Another night investigation... I might as well wake someone up to work overtime with me.
+0939	Rain washes away evidence. I need to act faster.
 0940	Their lost souls have returned to the long night. Be careful, Detective, the road ahead is yet uncertain.
 0941	Well done, Detective. Commit this feeling to memory.
-0942	
+0942	Rain washes away evidence. I need to act faster.
 0943	This is the optimal solution.
 0944	Phantom, let's go!
 0945	Oi— I've got a temper too!

@@ -2559,11 +2559,17 @@ static void drawAtlasNotice(Graphics& g, const UiState& ui)
     uiText(g, L"i", 17.0f, FontStyleBold, rgba(103, 61, 27, 248),
            cx - 15.0f, cy - 16.0f, 30.0f, 30.0f, StringAlignmentCenter, uiSerifFamily());
 
-    uiText(g, T(L"中文字幕为AI听译校订文本；日语、英语、韩语字幕使用游戏官方文本。",
-                L"中国語字幕はAI聞き取り校正版、日本語・英語・韓国語はゲーム公式テキストです。",
-                L"Chinese subtitles are AI-transcribed and reviewed; JA / EN / KO use official game text.",
-                L"중국어 자막은 AI 청취 교정본이며, 일·영·한 자막은 게임 공식 텍스트입니다."),
-           14.0f, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
+    // Keep the provenance explicit: official localized text exists for 818
+    // rows; the other 137 rows use the fan team's unofficial auxiliary text.
+    // English/Korean are slightly smaller so the longer notice stays on one line.
+    const REAL provenanceSize = ui.s.uiLang == "zh" ? 14.0f
+                             : ui.s.uiLang == "ja" ? 13.0f
+                             : ui.s.uiLang == "en" ? 12.3f : 12.8f;
+    uiText(g, T(L"中文字幕为AI听译校订；日、英、韩优先使用游戏官方文本，游戏官方文本缺失时使用汉化组的辅助译文，非官方文本。",
+                L"中国語字幕はAI聞き取り校正版。日・英・韓字幕は公式テキストを優先し、公式が無い行はファン翻訳チームによる非公式の補助翻訳です。",
+                L"Chinese: reviewed AI transcription. JA/EN/KO: official game text; unofficial fan auxiliary translations where official text is missing.",
+                L"중국어 자막은 AI 청취 교정본. 일·영·한 자막은 공식 텍스트, 공식이 없는 행은 팬 번역팀의 비공식 보조 번역입니다."),
+           provenanceSize, FontStyleBold, rgba(67, 43, 28, 250), r.X + 58.0f, r.Y + 6.0f, 860.0f, 22.0f);
     uiText(g, T(L"点右侧按钮选择要修改的语言文本；修改对应语音行并保存，重开游戏生效。",
                 L"右のボタンから編集する言語のテキストを選び、該当行を修正・保存すると再起動後に反映されます。",
                 L"Use the button to choose and edit a language text file, save it, and restart the game.",
